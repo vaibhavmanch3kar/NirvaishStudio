@@ -219,20 +219,23 @@ private struct ProjectCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ZStack {
-                Theme.panel
-                if let thumbnail {
-                    Image(uiImage: thumbnail)
-                        .resizable()
-                        .scaledToFill()
-                } else {
-                    Image(systemName: "film")
-                        .font(.largeTitle)
-                        .foregroundStyle(.secondary)
+            // The picture is an overlay so that a wide thumbnail cannot push
+            // the card wider than its column.
+            Theme.panel
+                .frame(height: 120)
+                .frame(maxWidth: .infinity)
+                .overlay {
+                    if let thumbnail {
+                        Image(uiImage: thumbnail)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        Image(systemName: "film")
+                            .font(.largeTitle)
+                            .foregroundStyle(.secondary)
+                    }
                 }
-            }
-            .frame(height: 120)
-            .frame(maxWidth: .infinity)
+                .clipped()
             .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius))
             .overlay(alignment: .bottomTrailing) {
                 Text(summary.duration.shortLabel)

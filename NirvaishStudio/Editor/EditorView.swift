@@ -226,6 +226,8 @@ struct EditorView: View {
                 Label("Recording", systemImage: "record.circle.fill")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.red)
+                    .lineLimit(1)
+                    .fixedSize()
                     .accessibilityIdentifier("editor.recording")
             }
             Spacer()
@@ -399,6 +401,16 @@ struct EditorView: View {
         }
         .frame(height: 64)
         .background(Theme.editorBackground)
+        .overlay(alignment: .trailing) {
+            // A fade at the edge shows that the row scrolls to more tools.
+            LinearGradient(
+                colors: [Theme.editorBackground.opacity(0), Theme.editorBackground],
+                startPoint: .leading, endPoint: .trailing
+            )
+            .frame(width: 28)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
         .accessibilityIdentifier("editor.tools")
     }
 

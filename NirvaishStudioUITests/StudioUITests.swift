@@ -70,9 +70,12 @@ class StudioUITestCase: XCTestCase {
         let tool = element(identifier)
         XCTAssertTrue(tool.waitForExistence(timeout: 10), "\(identifier) is missing", file: file, line: line)
         let row = element("editor.tools")
+        // Compared by position: asking whether an off-screen button can be
+        // tapped is itself reported as a failure.
+        let screen = app.frame
         var tries = 0
-        while !tool.isHittable && tries < 5 {
-            if tool.frame.midX > app.frame.midX {
+        while (tool.frame.minX < screen.minX || tool.frame.maxX > screen.maxX) && tries < 6 {
+            if tool.frame.midX > screen.midX {
                 row.swipeLeft()
             } else {
                 row.swipeRight()

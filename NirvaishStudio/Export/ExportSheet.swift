@@ -168,7 +168,7 @@ struct ExportSheet: View {
                 }
             }
         } footer: {
-            Text("Output: \(outputSize.width) × \(outputSize.height), \(project.timeline.duration.shortLabel) long. Keep the app open while it exports; iOS may pause an export when the app is in the background.")
+            Text("Output: \(outputSize.width) × \(outputSize.height), \(project.timeline.duration.shortLabel) long. H.264 plays everywhere; HEVC makes a smaller file. Keep the app open while it exports; iOS may pause an export when the app is in the background.")
         }
         if Self.deviceIsHot {
             Section {

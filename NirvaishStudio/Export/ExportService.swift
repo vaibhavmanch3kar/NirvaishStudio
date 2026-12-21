@@ -29,8 +29,8 @@ enum ExportCodec: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .h264: return "H.264 (plays everywhere)"
-        case .hevc: return "HEVC (smaller file)"
+        case .h264: return "H.264"
+        case .hevc: return "HEVC"
         }
     }
 
