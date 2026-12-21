@@ -4,9 +4,20 @@ Read `docs/STATUS.md` first. The full brief is `docs/MASTER_PROMPT.md`.
 
 ## Where things stand
 
-- Phase 1 was written on Windows on 2026-12-21 and pushed to the private repo `vaibhavmanch3kar/NirvaishStudio`. The GitHub Actions macOS build (Xcode 16.4) compiles it and all 36 tests pass, including real exports.
-- **The UI has never been launched or touched.** The hand-written project file and the iOS 18 scroll APIs compile, but timeline scrubbing, trim handles, pickers and layout are unverified. The next job is the simulator walkthrough in `docs/STATUS.md`, which needs a Mac.
-- The user has no Mac. From Windows, the only validation available is pushing and reading the CI result (`gh run list`, `gh run view --log-failed`). Private-repo macOS minutes are limited, so push in batches; docs-only pushes do not trigger a build.
+- Phases 1 to 4 of the master prompt were written on Windows on 2026-12-21 and pushed to the private repo `vaibhavmanch3kar/NirvaishStudio`. The GitHub Actions macOS build (Xcode 16.4) is the only compiler this project has seen. Results per phase are in `docs/STATUS.md`: all four compiled at the first attempt and the latest run passed 124 of 124 tests.
+- **The UI has never been launched or touched.** Everything on screen, the voice-over recorder and speech recognition are unverified. The next job is the simulator walkthrough in `docs/STATUS.md`, which needs a Mac.
+- Phase 5 of the master prompt (regression, accessibility, performance, App Store preparation) has not been started. Most of it needs a Mac or an iPhone.
+- The user has no Mac. From Windows, the only validation available is pushing and reading the CI result (`gh run list`, `gh run view <id> --log`). Private-repo macOS minutes are limited and runners can sit queued for a long time, so push in batches; docs-only pushes do not trigger a build.
+
+## How the code is organised
+
+- `Domain/` holds the model and every editing rule as pure functions on values (`TimelineEditor`), with no UI or AVFoundation. New features start here, with tests.
+- `Rendering/CompositionBuilder.build` turns a project into an AVFoundation composition for both preview and export. `FrameCompositor` draws every frame with Core Image: background, overlays marked behind the video, the clip (green screen, look, placement or slow move), transitions, then overlays on top.
+- Clips alternate between two video tracks and two audio tracks so neighbours can overlap in a transition.
+- An overlay without keyframes is placed once; an animated one is rasterised at the largest size it reaches and transformed per frame.
+- `EditorViewModel` is the only thing the screens talk to. `apply` is one undo step; `beginInteractiveEdit` / `endInteractiveEdit` wrap a drag or an open sheet into one undo step.
+- Project files are JSON with `formatVersion` (now 4). New fields decode with defaults via `decodeIfPresent`, so older files open.
+- Editing is done from Windows with no Swift compiler, so desk-check carefully before pushing: each push costs a Mac build.
 
 ## First-build notes (kept for reference; the build now passes)
 
@@ -24,7 +35,10 @@ Read `docs/STATUS.md` first. The full brief is `docs/MASTER_PROMPT.md`.
 
 - Deployment target iOS 18.0 (the brief suggested 18.6; nothing used needs more than 18.0).
 - Swift 5 language mode for now. Swift 6 strict concurrency is a later step, once there is a compiler to check it.
-- No third-party dependencies in Phase 1. The repositories listed in the brief have not been evaluated.
+- No third-party dependencies. The repositories listed in the brief have not been evaluated.
+- Transitions overlap the two clips, so the project gets shorter by the transition's length.
+- Captions use Apple's Speech framework with on-device recognition required; a language the phone cannot recognise without a server is not offered. No sound leaves the phone.
+- Chroma key lives on clips and photo overlays; "behind the video" overlays supply the replacement background. There is no video overlay (picture-in-picture).
 - Time is `MediaTime`: integer ticks at 60 000 per second, converted to `CMTime` at the AVFoundation boundary.
 - Projects are JSON files plus a Media folder, not SwiftData. `formatVersion` and `ProjectMigrator` handle future changes.
 - Preview and export both go through `CompositionBuilder.build`, so they cannot drift apart.
