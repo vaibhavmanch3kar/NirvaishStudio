@@ -48,6 +48,7 @@ struct EditorView: View {
     @State private var showExport = false
     @State private var editingOverlay: Overlay?
     @State private var editingClip: Clip?
+    @State private var showCaptions = false
 
     private var hasClips: Bool { model.hasClips }
 
@@ -142,6 +143,9 @@ struct EditorView: View {
         }
         .sheet(item: $editingClip) { clip in
             ClipToolsSheet(model: model, clip: clip)
+        }
+        .sheet(isPresented: $showCaptions) {
+            CaptionSheet(model: model)
         }
         .alert("Please note", isPresented: errorBinding) {
             Button("OK", role: .cancel) { model.errorMessage = nil }
@@ -285,6 +289,34 @@ struct EditorView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+                Menu {
+                    Button {
+                        model.toggleKeyframe(forOverlay: overlay.id)
+                    } label: {
+                        Label(
+                            model.hasKeyframeAtPlayhead(overlay) ? "Remove the keyframe here" : "Add a keyframe here",
+                            systemImage: model.hasKeyframeAtPlayhead(overlay) ? "diamond.fill" : "diamond"
+                        )
+                    }
+                    .disabled(!model.playheadIsOn(overlay))
+                    if overlay.isAnimated {
+                        Button(role: .destructive) {
+                            model.clearKeyframes(forOverlay: overlay.id)
+                        } label: {
+                            Label("Remove all animation", systemImage: "xmark.circle")
+                        }
+                    }
+                    Text("Set keyframes at two or more moments, moving or resizing the item at each. It glides between them.")
+                } label: {
+                    Label(
+                        overlay.isAnimated ? "\(overlay.keyframes.count)" : "Animate",
+                        systemImage: model.hasKeyframeAtPlayhead(overlay) ? "diamond.fill" : "diamond"
+                    )
+                    .font(.footnote)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel(overlay.isAnimated ? "Animation, \(overlay.keyframes.count) keyframes" : "Animate")
+                .accessibilityIdentifier("editor.overlay.keyframes")
                 Button("Edit") {
                     model.pause()
                     editingOverlay = overlay
@@ -338,6 +370,7 @@ struct EditorView: View {
                     model.pause()
                     editingClip = model.selectedClip
                 }
+                soundMenu
                 ToolButton(title: "Duplicate", systemImage: "plus.square.on.square", identifier: "editor.tool.duplicate", disabled: model.selection == nil || busy) {
                     model.duplicateSelected()
                 }
@@ -355,6 +388,36 @@ struct EditorView: View {
         }
         .frame(height: 64)
         .background(Theme.editorBackground)
+    }
+
+    /// Tools that work on the sound of the selected clip.
+    private var soundMenu: some View {
+        Menu {
+            Button {
+                model.detachAudioFromSelectedClip()
+            } label: {
+                Label("Separate the sound from the clip", systemImage: "rectangle.split.1x2")
+            }
+            .disabled(!model.selectedClipHasSound)
+            Button {
+                Task { await model.removeSilencesFromSelectedClip() }
+            } label: {
+                Label("Cut out silences", systemImage: "waveform.badge.minus")
+            }
+            .disabled(!model.selectedClipHasSound)
+            Button {
+                model.pause()
+                showCaptions = true
+            } label: {
+                Label("Make captions from speech", systemImage: "captions.bubble")
+            }
+            .disabled(!model.canMakeCaptions)
+        } label: {
+            ToolLabel(title: "Sound", systemImage: "waveform")
+        }
+        .tint(.white)
+        .disabled(busy || model.isImporting || !(model.selectedClipHasSound || model.canMakeCaptions))
+        .accessibilityIdentifier("editor.tool.sound")
     }
 
     /// While a voice-over is recorded, only Stop is available.
@@ -559,6 +622,32 @@ private struct AudioClipRows: View {
                 fadeSlider(title: "Fade out", value: $fadeOut, identifier: "editor.audio.fadeOut")
             }
             .frame(minHeight: 40)
+            HStack(spacing: 12) {
+                Picker("Kind of sound", selection: Binding(
+                    get: { audio.role },
+                    set: { model.setAudioRole($0, forAudio: audio.id) }
+                )) {
+                    ForEach(AudioRole.allCases) { role in
+                        Text(role.title).tag(role)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 170)
+                .accessibilityIdentifier("editor.audio.role")
+                if audio.role == .music {
+                    Toggle("Lower under voice", isOn: Binding(
+                        get: { audio.ducksUnderVoice },
+                        set: { model.setAudioDucking($0, forAudio: audio.id) }
+                    ))
+                    .font(.caption)
+                    .accessibilityIdentifier("editor.audio.ducking")
+                } else {
+                    Text("Music set to lower under voice dips while this plays.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(minHeight: 40)
         }
         .padding(.horizontal, 16)
         .tint(Theme.accent)
@@ -624,5 +713,64 @@ private struct ToolButton: View {
         .disabled(disabled)
         .tint(.white)
         .accessibilityIdentifier(identifier)
+    }
+}
+
+/// Chooses the language and makes captions for the selected clip.
+private struct CaptionSheet: View {
+    let model: EditorViewModel
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var languages: [CaptionLanguage]?
+    @State private var chosen = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let languages {
+                    if languages.isEmpty {
+                        Section {
+                            Text("This iPhone has no language it can turn into text by itself, so captions are not available here. Nirvaish Studio does not send your sound to a server to do it.")
+                        }
+                    } else {
+                        Section {
+                            Picker("Language spoken", selection: $chosen) {
+                                ForEach(languages) { language in
+                                    Text(language.name).tag(language.identifier)
+                                }
+                            }
+                            .accessibilityIdentifier("captions.language")
+                        } footer: {
+                            Text("Only languages this iPhone recognises by itself are listed. The speech is turned into text on the phone; nothing is uploaded. Each caption becomes a title you can edit.")
+                        }
+                        Section {
+                            Button("Make captions") {
+                                guard let language = languages.first(where: { $0.identifier == chosen }) else { return }
+                                dismiss()
+                                Task { await model.makeCaptions(language: language) }
+                            }
+                            .accessibilityIdentifier("captions.make")
+                        }
+                    }
+                } else {
+                    ProgressView("Checking which languages this iPhone recognises…")
+                }
+            }
+            .navigationTitle("Captions")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                        .accessibilityIdentifier("captions.cancel")
+                }
+            }
+        }
+        .presentationDetents([.medium])
+        .tint(Theme.accent)
+        .task {
+            let found = await Task.detached { CaptionService.availableLanguages() }.value
+            languages = found
+            chosen = found.first?.identifier ?? ""
+        }
     }
 }

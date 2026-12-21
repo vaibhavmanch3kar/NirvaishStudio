@@ -10,6 +10,9 @@ enum TimelineEditError: LocalizedError, Equatable {
     case itemNotFound
     case insideTransition
     case noClipBefore
+    case speedChanged
+    case noSound
+    case nothingLeft
 
     var errorDescription: String? {
         switch self {
@@ -22,6 +25,9 @@ enum TimelineEditError: LocalizedError, Equatable {
         case .itemNotFound: return "That item is no longer on the timeline."
         case .insideTransition: return "The playhead is inside a transition. Move it clear of the transition to split."
         case .noClipBefore: return "The first clip has nothing before it to make a transition from."
+        case .speedChanged: return "Set the clip back to normal speed first. Sound can only be separated from a clip at normal speed."
+        case .noSound: return "That clip has no sound to work with."
+        case .nothingLeft: return "Nothing would be left of the clip."
         }
     }
 }
@@ -172,6 +178,8 @@ enum TimelineEditor {
         guard let index = timeline.index(ofClip: updated.id) else { throw TimelineEditError.clipNotFound }
         timeline.clips[index].framing = updated.framing.clamped()
         timeline.clips[index].look = updated.look.clamped()
+        timeline.clips[index].motion = updated.motion?.clamped()
+        timeline.clips[index].chromaKey = updated.chromaKey?.clamped()
         if updated.speed != timeline.clips[index].speed {
             try setSpeed(clipID: updated.id, speed: updated.speed, in: &timeline)
         }
@@ -260,6 +268,10 @@ enum TimelineEditor {
         case .leading:
             let end = item.end
             let newStart = (item.start + delta).clamped(.zero, max(item.start, end - shortest))
+            // Keyframes are timed from the overlay's start, so they shift
+            // to stay at the same moment of the video.
+            let moved = newStart - item.start
+            item.keyframes = item.keyframes.map { OverlayKeyframe(time: $0.time - moved, state: $0.state) }
             item.start = newStart
             item.duration = end - newStart
         case .trailing:
@@ -344,7 +356,168 @@ enum TimelineEditor {
         item.size = min(max(item.size, item.sizeRange.lowerBound), item.sizeRange.upperBound)
         item.opacity = min(max(item.opacity, 0), 1)
         item.rotationDegrees = min(max(item.rotationDegrees, -180), 180)
+        item.keyframes = item.keyframes
+            .map { OverlayKeyframe(time: $0.time, state: clamped($0.state, for: item)) }
+            .sorted { $0.time < $1.time }
+        item.chromaKey = item.isText ? nil : item.chromaKey?.clamped()
         timeline.overlays[index] = item
+    }
+
+    private static func clamped(_ state: OverlayState, for overlay: Overlay) -> OverlayState {
+        OverlayState(
+            centerX: min(max(state.centerX, 0), 1),
+            centerY: min(max(state.centerY, 0), 1),
+            size: min(max(state.size, overlay.sizeRange.lowerBound), overlay.sizeRange.upperBound),
+            rotationDegrees: min(max(state.rotationDegrees, -180), 180),
+            opacity: min(max(state.opacity, 0), 1)
+        )
+    }
+
+    // MARK: Keyframes
+
+    /// Fixes the overlay's state at `local` time (measured from its start).
+    /// A keyframe already at that moment is replaced.
+    static func setKeyframe(
+        overlayID: UUID, at local: MediaTime, state: OverlayState, in timeline: inout Timeline
+    ) throws {
+        guard let index = timeline.overlays.firstIndex(where: { $0.id == overlayID }) else { throw TimelineEditError.itemNotFound }
+        var item = timeline.overlays[index]
+        let time = local.clamped(.zero, item.duration)
+        let keyframe = OverlayKeyframe(time: time, state: clamped(state, for: item))
+        if let existing = item.keyframeIndex(near: time) {
+            item.keyframes[existing] = keyframe
+        } else {
+            item.keyframes.append(keyframe)
+            item.keyframes.sort { $0.time < $1.time }
+        }
+        timeline.overlays[index] = item
+    }
+
+    /// Removes the keyframe at `local` time. When the last one goes, the
+    /// overlay stays as it looked at that moment.
+    static func removeKeyframe(overlayID: UUID, at local: MediaTime, in timeline: inout Timeline) throws {
+        guard let index = timeline.overlays.firstIndex(where: { $0.id == overlayID }) else { throw TimelineEditError.itemNotFound }
+        var item = timeline.overlays[index]
+        guard let existing = item.keyframeIndex(near: local) else { throw TimelineEditError.itemNotFound }
+        let state = item.keyframes[existing].state
+        item.keyframes.remove(at: existing)
+        if item.keyframes.isEmpty {
+            item.baseState = state
+        }
+        timeline.overlays[index] = item
+    }
+
+    /// Removes all animation; the overlay stays as it looks at `local` time.
+    static func clearKeyframes(overlayID: UUID, keepingStateAt local: MediaTime, in timeline: inout Timeline) throws {
+        guard let index = timeline.overlays.firstIndex(where: { $0.id == overlayID }) else { throw TimelineEditError.itemNotFound }
+        var item = timeline.overlays[index]
+        item.baseState = item.state(at: local)
+        item.keyframes = []
+        timeline.overlays[index] = item
+    }
+
+    // MARK: Sound tools
+
+    static func setAudioRole(id: UUID, role: AudioRole, in timeline: inout Timeline) throws {
+        guard let index = timeline.audioClips.firstIndex(where: { $0.id == id }) else { throw TimelineEditError.itemNotFound }
+        timeline.audioClips[index].role = role
+        if role == .voice {
+            timeline.audioClips[index].ducksUnderVoice = false
+        }
+    }
+
+    static func setAudioDucking(id: UUID, ducks: Bool, in timeline: inout Timeline) throws {
+        guard let index = timeline.audioClips.firstIndex(where: { $0.id == id }) else { throw TimelineEditError.itemNotFound }
+        timeline.audioClips[index].ducksUnderVoice = ducks && timeline.audioClips[index].role == .music
+    }
+
+    /// Moves a video clip's sound onto an audio row, where it can be moved,
+    /// trimmed and faded on its own. The clip itself is muted.
+    @discardableResult
+    static func detachAudio(clipID: UUID, mediaHasAudio: Bool, in timeline: inout Timeline) throws -> UUID {
+        guard let index = timeline.index(ofClip: clipID) else { throw TimelineEditError.clipNotFound }
+        let clip = timeline.clips[index]
+        guard mediaHasAudio, !clip.isMuted else { throw TimelineEditError.noSound }
+        guard clip.speed == 1 else { throw TimelineEditError.speedChanged }
+        let start = timeline.startTime(ofClipAt: index)
+        var audio = AudioClip(mediaID: clip.mediaID, start: start, sourceStart: clip.sourceStart, duration: clip.duration)
+        audio.volume = clip.volume
+        audio.lane = freeLane(start: start, duration: clip.duration, among: timeline.audioClips)
+        timeline.audioClips.append(audio)
+        timeline.clips[index].isMuted = true
+        return audio.id
+    }
+
+    /// Cuts stretches out of a clip and closes the gaps. `ranges` are in
+    /// seconds from the start of the clip as it plays on the timeline.
+    /// Returns how many stretches were removed.
+    @discardableResult
+    static func cutOut(
+        clipID: UUID, ranges: [(start: Double, end: Double)], in timeline: inout Timeline
+    ) throws -> Int {
+        guard let index = timeline.index(ofClip: clipID) else { throw TimelineEditError.clipNotFound }
+        let clip = timeline.clips[index]
+        let length = clip.duration.seconds
+        let shortest = minimumClipDuration.seconds
+
+        // What is kept: the gaps between the ranges.
+        var kept: [(start: Double, end: Double)] = []
+        var cursor = 0.0
+        var removed = 0
+        for range in ranges.sorted(by: { $0.start < $1.start }) {
+            let start = min(max(range.start, cursor), length)
+            let end = min(max(range.end, start), length)
+            guard end > start else { continue }
+            removed += 1
+            if start - cursor >= shortest {
+                kept.append((cursor, start))
+            }
+            cursor = end
+        }
+        if length - cursor >= shortest {
+            kept.append((cursor, length))
+        }
+        guard !kept.isEmpty else { throw TimelineEditError.nothingLeft }
+        let keptLength = kept.reduce(0) { $0 + ($1.end - $1.start) }
+        guard length - keptLength > 0.001 else { return 0 }
+
+        var pieces: [Clip] = []
+        for (number, range) in kept.enumerated() {
+            var piece = clip
+            if number > 0 {
+                piece.id = UUID()
+                piece.transitionIn = nil
+            }
+            piece.sourceStart = clip.sourceStart + MediaTime(seconds: range.start).scaled(by: clip.speed)
+            piece.duration = MediaTime(seconds: range.end - range.start)
+            pieces.append(piece)
+        }
+        timeline.clips.replaceSubrange(index...index, with: pieces)
+        return removed
+    }
+
+    /// Adds caption lines as titles near the bottom of the picture.
+    /// Times are timeline seconds. Returns the ids of the titles added.
+    @discardableResult
+    static func addCaptions(
+        _ lines: [CaptionLine], style: TextStyle, in timeline: inout Timeline
+    ) throws -> [UUID] {
+        let total = timeline.duration
+        guard total > .zero else { throw TimelineEditError.emptyTimeline }
+        var added: [UUID] = []
+        for line in lines {
+            let start = MediaTime(seconds: line.start).clamped(.zero, total)
+            let end = MediaTime(seconds: max(line.end, line.start + 0.6)).clamped(.zero, total)
+            guard end - start >= minimumClipDuration else { continue }
+            var caption = style
+            caption.text = line.text
+            var overlay = Overlay(content: .text(caption), start: start, duration: end - start, size: 0.045)
+            overlay.centerY = 0.84
+            overlay.lane = freeLane(start: start, duration: overlay.duration, among: timeline.overlays)
+            timeline.overlays.append(overlay)
+            added.append(overlay.id)
+        }
+        return added
     }
 
     static func setAudioVolume(id: UUID, volume: Double, in timeline: inout Timeline) throws {
@@ -409,6 +582,8 @@ enum TimelineEditor {
             clip.volume = min(max(clip.volume, 0), 2)
             clip.framing = clip.framing.clamped()
             clip.look = clip.look.clamped()
+            clip.motion = clip.motion?.clamped()
+            clip.chromaKey = clip.chromaKey?.clamped()
             guard clip.duration > .zero else {
                 dropped += 1
                 continue

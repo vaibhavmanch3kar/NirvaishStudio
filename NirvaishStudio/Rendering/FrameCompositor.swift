@@ -3,12 +3,42 @@ import CoreImage
 import CoreVideo
 import Foundation
 
-/// An overlay ready to draw: already scaled, rotated and placed for one frame
-/// size, with the span of time it is visible.
+/// An overlay ready to draw on one frame size, with the span of time it is
+/// visible. One that does not move is placed once; an animated one keeps its
+/// picture and is placed afresh for every frame.
 struct RenderedOverlay {
-    let image: CIImage
+    let overlay: Overlay
+    /// Drawn at the reference size and centred on the origin.
+    let base: CIImage
+    let referenceSize: Double
+    let renderSize: CGSize
+    /// Already in place, when the overlay has no animation.
+    let fixed: CIImage?
     let start: CMTime
     let end: CMTime
+
+    var isBehindVideo: Bool { overlay.isBehindVideo }
+
+    init(overlay: Overlay, base: CIImage, renderSize: CGSize, start: CMTime, end: CMTime) {
+        self.overlay = overlay
+        self.base = base
+        self.referenceSize = OverlayRenderer.referenceSize(of: overlay)
+        self.renderSize = renderSize
+        self.start = start
+        self.end = end
+        self.fixed = overlay.isAnimated ? nil : OverlayRenderer.place(
+            base, state: overlay.baseState, referenceSize: OverlayRenderer.referenceSize(of: overlay),
+            renderSize: renderSize
+        )
+    }
+
+    func image(at time: CMTime) -> CIImage {
+        if let fixed { return fixed }
+        let local = MediaTime(time) - overlay.start
+        return OverlayRenderer.place(
+            base, state: overlay.state(at: local), referenceSize: referenceSize, renderSize: renderSize
+        )
+    }
 }
 
 /// One video picture in a frame: which track supplies it, how it is placed
@@ -18,6 +48,24 @@ struct FrameLayer {
     /// Places the source in the frame, in AVFoundation's top-left coordinates.
     let transform: CGAffineTransform
     let look: ClipLook
+    /// With a slow move: where the picture has got to by the clip's end.
+    var endTransform: CGAffineTransform?
+    /// When the clip plays, for timing the move.
+    var start: CMTime = .zero
+    var duration: CMTime = .zero
+    var chromaKey: ChromaKey?
+
+    /// The placement at `time`, part-way through the move if there is one.
+    func placement(at time: CMTime) -> CGAffineTransform {
+        guard let endTransform, duration > .zero else { return transform }
+        let progress = CGFloat(min(max((time - start).seconds / duration.seconds, 0), 1))
+        func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * progress }
+        return CGAffineTransform(
+            a: mix(transform.a, endTransform.a), b: mix(transform.b, endTransform.b),
+            c: mix(transform.c, endTransform.c), d: mix(transform.d, endTransform.d),
+            tx: mix(transform.tx, endTransform.tx), ty: mix(transform.ty, endTransform.ty)
+        )
+    }
 }
 
 /// Tells the compositor how to draw one stretch of the timeline: the video
@@ -138,12 +186,23 @@ final class FrameCompositor: NSObject, AVVideoCompositing {
             let frame = CGRect(origin: .zero, size: size)
             let time = request.compositionTime
 
+            // Black, then anything placed behind the video.
+            var background = CIImage(color: .black).cropped(to: frame)
+            for overlay in instruction.overlays
+            where overlay.isBehindVideo && time >= overlay.start && time < overlay.end {
+                background = overlay.image(at: time).composited(over: background).cropped(to: frame)
+            }
+
             func picture(_ layer: FrameLayer) -> CIImage {
-                let background = CIImage(color: .black).cropped(to: frame)
                 guard let buffer = request.sourceFrame(byTrackID: layer.trackID) else { return background }
-                let source = LookRenderer.apply(layer.look, to: CIImage(cvPixelBuffer: buffer))
+                var source = CIImage(cvPixelBuffer: buffer)
+                if let key = layer.chromaKey {
+                    // Decided on the original colours, before any look.
+                    source = ChromaKeyRenderer.apply(key, to: source)
+                }
+                source = LookRenderer.apply(layer.look, to: source)
                 let transform = Self.coreImageTransform(
-                    layer.transform, sourceHeight: source.extent.height, renderHeight: size.height
+                    layer.placement(at: time), sourceHeight: source.extent.height, renderHeight: size.height
                 )
                 return source.transformed(by: transform).cropped(to: frame).composited(over: background)
             }
@@ -160,11 +219,12 @@ final class FrameCompositor: NSObject, AVVideoCompositing {
             } else if let layer = instruction.layers.first {
                 image = picture(layer)
             } else {
-                image = CIImage(color: .black).cropped(to: frame)
+                image = background
             }
 
-            for overlay in instruction.overlays where time >= overlay.start && time < overlay.end {
-                image = overlay.image.composited(over: image)
+            for overlay in instruction.overlays
+            where !overlay.isBehindVideo && time >= overlay.start && time < overlay.end {
+                image = overlay.image(at: time).composited(over: image)
             }
 
             OverlayRenderer.ciContext.render(

@@ -71,7 +71,8 @@ struct OverlayEditorSheet: View {
 
     init(model: EditorViewModel, overlay: Overlay) {
         self.model = model
-        _draft = State(initialValue: overlay)
+        // An animated overlay is edited as it looks at the playhead.
+        _draft = State(initialValue: overlay.resolved(at: model.localTime(in: overlay)))
     }
 
     private var style: Binding<TextStyle> {
@@ -126,6 +127,22 @@ struct OverlayEditorSheet: View {
                         draft.centerY = 0.5
                     }
                     .accessibilityIdentifier("overlay.centre")
+                    if draft.isAnimated {
+                        Text("This item is animated. Changes to its place, size, angle and opacity are saved as a keyframe where the playhead is.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Section {
+                    Toggle("Behind the video", isOn: $draft.isBehindVideo)
+                        .accessibilityIdentifier("overlay.behind")
+                    if !draft.isText {
+                        GreenScreenControls(key: $draft.chromaKey, identifier: "overlay.greenScreen")
+                    }
+                } header: {
+                    Text("Layer")
+                } footer: {
+                    Text("Behind the video, it shows where the video leaves the canvas empty and through a clip whose background colour was removed.")
                 }
             }
             .navigationTitle(draft.isText ? "Text" : "Photo")
@@ -200,6 +217,47 @@ struct LabeledSlider: View {
                 .font(.footnote.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(width: 52, alignment: .trailing)
+        }
+    }
+}
+
+/// Controls for making one colour see-through, shared by clips and photos.
+struct GreenScreenControls: View {
+    @Binding var key: ChromaKey?
+    let identifier: String
+
+    private var isOn: Binding<Bool> {
+        Binding(get: { key != nil }, set: { key = $0 ? (key ?? ChromaKey()) : nil })
+    }
+
+    private var isBlue: Binding<Bool> {
+        Binding(
+            get: { abs((key?.hue ?? ChromaKey.greenHue) - ChromaKey.blueHue) < 0.01 },
+            set: { key?.hue = $0 ? ChromaKey.blueHue : ChromaKey.greenHue }
+        )
+    }
+
+    private var tolerance: Binding<Double> {
+        Binding(get: { key?.tolerance ?? ChromaKey().tolerance }, set: { key?.tolerance = $0 })
+    }
+
+    var body: some View {
+        Toggle("Remove a background colour", isOn: isOn)
+            .accessibilityIdentifier("\(identifier).on")
+        if key != nil {
+            Picker("Colour to remove", selection: isBlue) {
+                Text("Green").tag(false)
+                Text("Blue").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("\(identifier).colour")
+            LabeledSlider(
+                title: "Strength",
+                value: tolerance,
+                range: ChromaKey.toleranceRange,
+                display: "\(Int((tolerance.wrappedValue * 400).rounded()))",
+                identifier: "\(identifier).strength"
+            )
         }
     }
 }

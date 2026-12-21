@@ -1,6 +1,7 @@
 import CoreImage
 import Foundation
 import ImageIO
+import Metal
 import UIKit
 
 /// Turns titles and pictures into images placed on the frame. The same code
@@ -8,7 +9,15 @@ import UIKit
 /// overlay is so its selection box matches what is rendered.
 enum OverlayRenderer {
     /// Shared by overlay rasterising and the frame compositor.
-    static let ciContext = CIContext(options: [.cacheIntermediates: false])
+    /// Drawn on the graphics chip where there is one. Intermediate results
+    /// are not kept, because every video frame is different.
+    static let ciContext: CIContext = {
+        let options: [CIContextOption: Any] = [.cacheIntermediates: false]
+        if let device = MTLCreateSystemDefaultDevice() {
+            return CIContext(mtlDevice: device, options: options)
+        }
+        return CIContext(options: options)
+    }()
 
     private final class ImageBox {
         let image: CGImage
@@ -125,62 +134,96 @@ enum OverlayRenderer {
 
     // MARK: Placement
 
+    /// The size an overlay is rasterised at. An animated overlay is drawn
+    /// once at the largest size it reaches and scaled down for each frame,
+    /// so it stays sharp and each frame only costs a transform.
+    static func referenceSize(of overlay: Overlay) -> Double {
+        overlay.isAnimated ? overlay.largestSize : overlay.size
+    }
+
     /// Size of the overlay in pixels on a frame of `renderSize`, before rotation.
     static func pixelSize(of overlay: Overlay, project: Project, renderSize: CGSize) -> CGSize {
+        let reference = referenceSize(of: overlay)
+        let factor = reference > 0 ? CGFloat(overlay.size / reference) : 1
+        let full: CGSize
         switch overlay.content {
         case .text(let style):
-            return textPixelSize(
+            full = textPixelSize(
                 style,
-                fontSize: (CGFloat(overlay.size) * renderSize.height).rounded(),
+                fontSize: (CGFloat(reference) * renderSize.height).rounded(),
                 maxWidth: (renderSize.width * 0.9).rounded()
             )
         case .image(let mediaID):
-            let width = max((CGFloat(overlay.size) * renderSize.width).rounded(), 2)
-            guard let item = project.mediaItem(id: mediaID), item.pixelWidth > 0, item.pixelHeight > 0 else {
-                return CGSize(width: width, height: width)
+            let width = max((CGFloat(reference) * renderSize.width).rounded(), 2)
+            if let item = project.mediaItem(id: mediaID), item.pixelWidth > 0, item.pixelHeight > 0 {
+                full = CGSize(width: width, height: width * CGFloat(item.pixelHeight) / CGFloat(item.pixelWidth))
+            } else {
+                full = CGSize(width: width, height: width)
             }
-            return CGSize(width: width, height: width * CGFloat(item.pixelHeight) / CGFloat(item.pixelWidth))
         }
+        return CGSize(width: full.width * factor, height: full.height * factor)
     }
 
-    /// The overlay as a Core Image image already in its place on the frame
-    /// (Core Image coordinates: origin at the bottom-left).
-    static func positionedImage(
+    /// The overlay drawn at its reference size and centred on the origin,
+    /// ready to be placed. Pictures have their green screen applied here.
+    static func baseImage(
         for overlay: Overlay, project: Project, mediaDirectory: URL, renderSize: CGSize
     ) -> CIImage? {
+        let reference = CGFloat(referenceSize(of: overlay))
         let cgImage: CGImage?
         switch overlay.content {
         case .text(let style):
-            cgImage = textImage(
-                style,
-                fontSize: CGFloat(overlay.size) * renderSize.height,
-                maxWidth: renderSize.width * 0.9
-            )
+            cgImage = textImage(style, fontSize: reference * renderSize.height, maxWidth: renderSize.width * 0.9)
         case .image(let mediaID):
             guard let item = project.mediaItem(id: mediaID) else { return nil }
             cgImage = scaledImage(
                 at: mediaDirectory.appendingPathComponent(item.fileName),
-                targetWidth: CGFloat(overlay.size) * renderSize.width
+                targetWidth: reference * renderSize.width
             )
         }
         guard let cgImage else { return nil }
-
         var image = CIImage(cgImage: cgImage)
+        if !overlay.isText, let key = overlay.chromaKey {
+            image = ChromaKeyRenderer.apply(key, to: image)
+        }
         let extent = image.extent
-        let centerX = CGFloat(overlay.centerX) * renderSize.width
-        let centerY = (1 - CGFloat(overlay.centerY)) * renderSize.height
+        return image.transformed(by: CGAffineTransform(translationX: -extent.midX, y: -extent.midY))
+    }
+
+    /// Puts a base image on the frame as `state` says (Core Image
+    /// coordinates: origin at the bottom-left).
+    static func place(
+        _ base: CIImage, state: OverlayState, referenceSize: Double, renderSize: CGSize
+    ) -> CIImage {
+        let centerX = CGFloat(state.centerX) * renderSize.width
+        let centerY = (1 - CGFloat(state.centerY)) * renderSize.height
         // Core Image's y axis points up, so a clockwise turn is a negative angle.
-        let radians = -CGFloat(overlay.rotationDegrees) * .pi / 180
-        let transform = CGAffineTransform(translationX: -extent.midX, y: -extent.midY)
+        let radians = -CGFloat(state.rotationDegrees) * .pi / 180
+        let factor = referenceSize > 0 ? CGFloat(state.size / referenceSize) : 1
+        var transform = CGAffineTransform.identity
+        if abs(factor - 1) > 0.0001 {
+            transform = transform.concatenating(CGAffineTransform(scaleX: factor, y: factor))
+        }
+        transform = transform
             .concatenating(CGAffineTransform(rotationAngle: radians))
             .concatenating(CGAffineTransform(translationX: centerX, y: centerY))
-        image = image.transformed(by: transform)
-
-        if overlay.opacity < 1 {
+        var image = base.transformed(by: transform)
+        if state.opacity < 1 {
             image = image.applyingFilter("CIColorMatrix", parameters: [
-                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: CGFloat(max(overlay.opacity, 0))),
+                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: CGFloat(max(state.opacity, 0))),
             ])
         }
         return image
+    }
+
+    /// The overlay as a Core Image image already in its place on the frame,
+    /// as its own values say (keyframes are not looked at).
+    static func positionedImage(
+        for overlay: Overlay, project: Project, mediaDirectory: URL, renderSize: CGSize
+    ) -> CIImage? {
+        guard let base = baseImage(
+            for: overlay, project: project, mediaDirectory: mediaDirectory, renderSize: renderSize
+        ) else { return nil }
+        return place(base, state: overlay.baseState, referenceSize: referenceSize(of: overlay), renderSize: renderSize)
     }
 }

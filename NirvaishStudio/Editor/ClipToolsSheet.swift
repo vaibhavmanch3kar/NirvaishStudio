@@ -49,7 +49,9 @@ struct ClipToolsSheet: View {
             Form {
                 speedSection
                 framingSection
+                motionSection
                 lookSection
+                greenScreenSection
                 if canHaveTransition {
                     transitionSection
                 }
@@ -156,6 +158,71 @@ struct ClipToolsSheet: View {
             Text("Framing")
         } footer: {
             Text("Fit shows the whole picture with black bars where needed. Fill covers the canvas and crops what does not fit.")
+        }
+    }
+
+    // MARK: Slow move and green screen
+
+    private var hasMotion: Binding<Bool> {
+        Binding(
+            get: { draft.motion != nil },
+            set: { on in
+                if on {
+                    // Starts as a gentle push in from the current framing.
+                    draft.motion = draft.motion ?? ClipMotion(
+                        endZoom: min(draft.framing.zoom * 1.3, ClipFraming.zoomRange.upperBound),
+                        endOffsetX: draft.framing.offsetX,
+                        endOffsetY: draft.framing.offsetY
+                    )
+                } else {
+                    draft.motion = nil
+                }
+            }
+        )
+    }
+
+    private func motionValue(_ path: WritableKeyPath<ClipMotion, Double>) -> Binding<Double> {
+        Binding(
+            get: { (draft.motion ?? ClipMotion())[keyPath: path] },
+            set: { draft.motion?[keyPath: path] = $0 }
+        )
+    }
+
+    private var motionSection: some View {
+        Section {
+            Toggle("Move slowly during the clip", isOn: hasMotion)
+                .accessibilityIdentifier("clipTools.motion.on")
+            if draft.motion != nil {
+                LabeledSlider(
+                    title: "End zoom", value: motionValue(\.endZoom), range: ClipFraming.zoomRange,
+                    display: String(format: "%.1fx", draft.motion?.endZoom ?? 1),
+                    identifier: "clipTools.motion.zoom"
+                )
+                LabeledSlider(
+                    title: "End across", value: motionValue(\.endOffsetX), range: ClipFraming.offsetRange,
+                    display: "\(Int(((draft.motion?.endOffsetX ?? 0) * 100).rounded()))%",
+                    identifier: "clipTools.motion.offsetX"
+                )
+                LabeledSlider(
+                    title: "End down", value: motionValue(\.endOffsetY), range: ClipFraming.offsetRange,
+                    display: "\(Int(((draft.motion?.endOffsetY ?? 0) * 100).rounded()))%",
+                    identifier: "clipTools.motion.offsetY"
+                )
+            }
+        } header: {
+            Text("Slow move")
+        } footer: {
+            Text("The picture glides from the framing above to these values by the end of the clip. It suits still shots.")
+        }
+    }
+
+    private var greenScreenSection: some View {
+        Section {
+            GreenScreenControls(key: $draft.chromaKey, identifier: "clipTools.greenScreen")
+        } header: {
+            Text("Green screen")
+        } footer: {
+            Text("The chosen colour becomes see-through. To put a picture there, add a photo and switch on Behind the video in its editor.")
         }
     }
 

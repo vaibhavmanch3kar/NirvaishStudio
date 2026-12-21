@@ -255,6 +255,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "Nirvaish Studio";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.video";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Nirvaish Studio uses the microphone only while you record a voice-over for your video.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Nirvaish Studio turns the speech in your clip into captions on this iPhone. The sound is not sent anywhere.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Nirvaish Studio saves the videos you export to your Photos library when you choose Save to Photos.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -282,6 +283,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "Nirvaish Studio";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.video";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Nirvaish Studio uses the microphone only while you record a voice-over for your video.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Nirvaish Studio turns the speech in your clip into captions on this iPhone. The sound is not sent anywhere.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Nirvaish Studio saves the videos you export to your Photos library when you choose Save to Photos.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

@@ -123,17 +123,30 @@ enum CompositionBuilder {
                 .naturalSize, .preferredTransform, .timeRange
             )
             let slot = index % videoTracks.count
-            layers.append(FrameLayer(
+            let start = timeline.startTime(ofClipAt: index).cmTime
+            let duration = clip.duration.cmTime
+            var layer = FrameLayer(
                 trackID: videoTrackIDs[slot],
                 transform: placementTransform(
                     naturalSize: naturalSize, preferredTransform: preferredTransform,
                     renderSize: targetSize, framing: clip.framing
                 ),
                 look: clip.look
-            ))
-
-            let start = timeline.startTime(ofClipAt: index).cmTime
-            let duration = clip.duration.cmTime
+            )
+            if let motion = clip.motion {
+                var endFraming = clip.framing
+                endFraming.zoom = motion.endZoom
+                endFraming.offsetX = motion.endOffsetX
+                endFraming.offsetY = motion.endOffsetY
+                layer.endTransform = placementTransform(
+                    naturalSize: naturalSize, preferredTransform: preferredTransform,
+                    renderSize: targetSize, framing: endFraming.clamped()
+                )
+            }
+            layer.start = start
+            layer.duration = duration
+            layer.chromaKey = clip.chromaKey
+            layers.append(layer)
             let speed = max(clip.speed, 0.01)
 
             // Never ask for more than the source really has.
@@ -203,6 +216,7 @@ enum CompositionBuilder {
         // Music and other added sound. Clips that overlap in time go on
         // separate composition tracks, whatever row they are shown on.
         var lanes: [AudioLane] = []
+        let voiceRanges = AudioEnvelope.voiceRanges(in: project.timeline)
         for clip in project.timeline.audioClips.sorted(by: { $0.start < $1.start }) {
             try Task.checkCancellation()
             guard !clip.isMuted, clip.volume > 0 else { continue }
@@ -238,22 +252,20 @@ enum CompositionBuilder {
             let end = start + range.duration
             lane.end = end
 
-            let volume = Float(clip.volume)
-            let half = CMTimeMultiplyByFloat64(range.duration, multiplier: 0.5)
-            let fadeIn = min(clip.fadeIn.cmTime, half)
-            let fadeOut = min(clip.fadeOut.cmTime, half)
-            if fadeIn > .zero {
-                lane.parameters.setVolumeRamp(
-                    fromStartVolume: 0, toEndVolume: volume,
-                    timeRange: CMTimeRange(start: start, duration: fadeIn)
-                )
-            } else {
-                lane.parameters.setVolume(volume, at: start)
+            // Volume, fades and the dip under a voice, as straight lines
+            // between the moments where the loudness changes direction.
+            let points = AudioEnvelope.points(for: clip, voiceRanges: voiceRanges)
+                .filter { $0.time.cmTime <= end }
+            if let first = points.first {
+                lane.parameters.setVolume(Float(first.gain), at: start)
             }
-            if fadeOut > .zero {
+            for (from, to) in zip(points, points.dropFirst()) {
+                let rampStart = from.time.cmTime
+                let rampEnd = min(to.time.cmTime, end)
+                guard rampEnd > rampStart else { continue }
                 lane.parameters.setVolumeRamp(
-                    fromStartVolume: volume, toEndVolume: 0,
-                    timeRange: CMTimeRange(start: end - fadeOut, duration: fadeOut)
+                    fromStartVolume: Float(from.gain), toEndVolume: Float(to.gain),
+                    timeRange: CMTimeRange(start: rampStart, end: rampEnd)
                 )
             }
         }
@@ -266,10 +278,10 @@ enum CompositionBuilder {
                 let start = overlay.start.cmTime
                 let end = min(overlay.end.cmTime, total)
                 guard start < end,
-                      let image = OverlayRenderer.positionedImage(
+                      let base = OverlayRenderer.baseImage(
                           for: overlay, project: project, mediaDirectory: mediaDirectory, renderSize: targetSize
                       ) else { return nil }
-                return RenderedOverlay(image: image, start: start, end: end)
+                return RenderedOverlay(overlay: overlay, base: base, renderSize: targetSize, start: start, end: end)
             }
 
         // One instruction for each transition and one for the rest of each clip.

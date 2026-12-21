@@ -143,11 +143,27 @@ final class EditorViewModel {
         return project.timeline.audioClips.first { $0.id == id }
     }
 
-    /// Overlays showing at the playhead, lowest row first.
+    /// Overlays showing at the playhead, lowest row first, each as it looks
+    /// at this moment of its animation.
     var visibleOverlays: [Overlay] {
         project.timeline.overlays
             .filter { playhead >= $0.start && playhead < $0.end }
             .sorted { $0.lane < $1.lane }
+            .map { $0.resolved(at: localTime(in: $0)) }
+    }
+
+    /// The playhead measured from the overlay's start, kept inside it.
+    func localTime(in overlay: Overlay) -> MediaTime {
+        (playhead - overlay.start).clamped(.zero, overlay.duration)
+    }
+
+    func hasKeyframeAtPlayhead(_ overlay: Overlay) -> Bool {
+        overlay.keyframeIndex(near: localTime(in: overlay)) != nil
+    }
+
+    /// Whether the playhead is on the overlay, so a keyframe can be set.
+    func playheadIsOn(_ overlay: Overlay) -> Bool {
+        playhead >= overlay.start && playhead <= overlay.end
     }
 
     func mediaURL(for clip: Clip) -> URL? {
@@ -607,10 +623,190 @@ final class EditorViewModel {
     func updateOverlayGeometry(id: UUID, dx: Double, dy: Double, scale: Double) {
         updateInteractiveEdit(refreshPreview: true) { working, snapshot in
             guard var overlay = snapshot.overlays.first(where: { $0.id == id }) else { return }
-            overlay.centerX += dx
-            overlay.centerY += dy
-            overlay.size *= scale
-            try TimelineEditor.updateOverlay(overlay, in: &working)
+            if overlay.isAnimated {
+                // An animated overlay records the change as a keyframe at
+                // the playhead instead of moving the whole animation.
+                let local = self.localTime(in: overlay)
+                var state = overlay.state(at: local)
+                state.centerX += dx
+                state.centerY += dy
+                state.size *= scale
+                try TimelineEditor.setKeyframe(overlayID: id, at: local, state: state, in: &working)
+            } else {
+                overlay.centerX += dx
+                overlay.centerY += dy
+                overlay.size *= scale
+                try TimelineEditor.updateOverlay(overlay, in: &working)
+            }
+        }
+    }
+
+    // MARK: Keyframes
+
+    /// Adds a keyframe at the playhead holding the overlay as it looks now,
+    /// or removes the one that is there.
+    func toggleKeyframe(forOverlay id: UUID) {
+        guard let overlay = project.timeline.overlays.first(where: { $0.id == id }) else { return }
+        let local = localTime(in: overlay)
+        let changed = apply { timeline in
+            if overlay.keyframeIndex(near: local) != nil {
+                try TimelineEditor.removeKeyframe(overlayID: id, at: local, in: &timeline)
+            } else {
+                try TimelineEditor.setKeyframe(overlayID: id, at: local, state: overlay.state(at: local), in: &timeline)
+            }
+        }
+        if changed { Haptics.tap() }
+    }
+
+    func clearKeyframes(forOverlay id: UUID) {
+        guard let overlay = project.timeline.overlays.first(where: { $0.id == id }) else { return }
+        let local = localTime(in: overlay)
+        apply { try TimelineEditor.clearKeyframes(overlayID: id, keepingStateAt: local, in: &$0) }
+    }
+
+    // MARK: Sound tools
+
+    func setAudioRole(_ role: AudioRole, forAudio id: UUID) {
+        apply { try TimelineEditor.setAudioRole(id: id, role: role, in: &$0) }
+    }
+
+    func setAudioDucking(_ ducks: Bool, forAudio id: UUID) {
+        apply { try TimelineEditor.setAudioDucking(id: id, ducks: ducks, in: &$0) }
+    }
+
+    /// Whether the selected clip has sound that the sound tools can use.
+    var selectedClipHasSound: Bool {
+        guard let clip = selectedClip, let item = project.mediaItem(for: clip) else { return false }
+        return item.hasAudio && !clip.isMuted
+    }
+
+    /// Moves the selected clip's sound onto an audio row of its own.
+    func detachAudioFromSelectedClip() {
+        guard let clip = selectedClip else { return }
+        let hasAudio = project.mediaItem(for: clip)?.hasAudio ?? false
+        var newID: UUID?
+        let changed = apply { timeline in
+            newID = try TimelineEditor.detachAudio(clipID: clip.id, mediaHasAudio: hasAudio, in: &timeline)
+        }
+        if changed, let newID {
+            selection = .audio(newID)
+            Haptics.success()
+        }
+    }
+
+    /// Finds the quiet stretches of the selected clip and cuts them out.
+    func removeSilencesFromSelectedClip() async {
+        guard let clip = selectedClip, let item = project.mediaItem(for: clip), !isImporting else { return }
+        guard item.hasAudio, !clip.isMuted else {
+            errorMessage = TimelineEditError.noSound.localizedDescription
+            return
+        }
+        endInteractiveEdit()
+        pause()
+        isImporting = true
+        importStatus = "Looking for silences…"
+        defer { isImporting = false }
+        do {
+            let window = 0.05
+            let envelope = try await AudioAnalyzer.envelope(
+                of: mediaDirectory.appendingPathComponent(item.fileName),
+                from: clip.sourceStart, duration: clip.sourceDuration, windowSeconds: window
+            )
+            // Found in the source's time; on the timeline they are shorter
+            // or longer by the clip's speed.
+            let speed = max(clip.speed, 0.01)
+            let silences = SilenceDetector.silences(envelope: envelope, windowSeconds: window)
+                .map { (start: $0.start / speed, end: $0.end / speed) }
+            guard !silences.isEmpty else {
+                errorMessage = "No silence longer than about half a second was found in this clip."
+                return
+            }
+            var removed = 0
+            let changed = apply { timeline in
+                removed = try TimelineEditor.cutOut(clipID: clip.id, ranges: silences, in: &timeline)
+            }
+            if changed {
+                Haptics.success()
+                errorMessage = removed == 1
+                    ? "One silence was cut out. Titles and added sound stay where they were; Undo puts it back."
+                    : "\(removed) silences were cut out. Titles and added sound stay where they were; Undo puts them back."
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// The selected clip or audio clip, if it has sound captions can be made from.
+    var canMakeCaptions: Bool {
+        if selectedClip != nil { return selectedClipHasSound }
+        if let audio = selectedAudio { return !audio.isMuted }
+        return false
+    }
+
+    /// Turns the speech of the selected clip or audio clip into titles,
+    /// recognised on this phone.
+    func makeCaptions(language: CaptionLanguage) async {
+        guard !isImporting else { return }
+        // Which file, which stretch of it, and where that sits on the timeline.
+        let mediaID: UUID
+        let sourceStart: MediaTime
+        let sourceDuration: MediaTime
+        let timelineStart: MediaTime
+        let speed: Double
+        if let clip = selectedClip, let index = selectedClipIndex {
+            mediaID = clip.mediaID
+            sourceStart = clip.sourceStart
+            sourceDuration = clip.sourceDuration
+            timelineStart = project.timeline.startTime(ofClipAt: index)
+            speed = max(clip.speed, 0.01)
+        } else if let audio = selectedAudio {
+            mediaID = audio.mediaID
+            sourceStart = audio.sourceStart
+            sourceDuration = audio.duration
+            timelineStart = audio.start
+            speed = 1
+        } else {
+            return
+        }
+        guard let item = project.mediaItem(id: mediaID) else { return }
+        endInteractiveEdit()
+        pause()
+        guard await CaptionService.requestPermission() else {
+            errorMessage = CaptionError.notAllowed.localizedDescription
+            return
+        }
+        isImporting = true
+        importStatus = "Listening to the clip…"
+        defer { isImporting = false }
+        do {
+            let sound = try await AudioAnalyzer.extractAudio(
+                of: mediaDirectory.appendingPathComponent(item.fileName),
+                from: sourceStart, duration: sourceDuration
+            )
+            defer { try? FileManager.default.removeItem(at: sound) }
+            let words = try await CaptionService.transcribe(sound, language: language).map {
+                CaptionWord(
+                    text: $0.text,
+                    start: timelineStart.seconds + $0.start / speed,
+                    duration: $0.duration / speed
+                )
+            }
+            let lines = CaptionBuilder.lines(from: words)
+            var style = project.preset?.textStyle ?? TextStyle(text: "")
+            style.hasBackground = true
+            var added: [UUID] = []
+            let changed = apply { timeline in
+                added = try TimelineEditor.addCaptions(lines, style: style, in: &timeline)
+            }
+            if changed, let first = added.first {
+                selection = .overlay(first)
+                Haptics.success()
+                errorMessage = "\(added.count) caption\(added.count == 1 ? "" : "s") added as titles. Read them through: speech recognition makes mistakes, and each one can be edited."
+            } else {
+                errorMessage = CaptionError.nothingHeard.localizedDescription
+            }
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 
@@ -703,7 +899,10 @@ final class EditorViewModel {
                 project.media.append(media)
                 var newID: UUID?
                 let changed = apply { timeline in
-                    newID = try TimelineEditor.addAudio(media: media, at: start, in: &timeline)
+                    let id = try TimelineEditor.addAudio(media: media, at: start, in: &timeline)
+                    // Marked as voice, so music can be set to make room for it.
+                    try TimelineEditor.setAudioRole(id: id, role: .voice, in: &timeline)
+                    newID = id
                 }
                 if changed, let newID {
                     selection = .audio(newID)
@@ -727,8 +926,23 @@ final class EditorViewModel {
 
     /// Replaces an overlay's look while its editor is open.
     func updateOverlayDraft(_ overlay: Overlay) {
-        updateInteractiveEdit(refreshPreview: true) { working, _ in
-            try TimelineEditor.updateOverlay(overlay, in: &working)
+        updateInteractiveEdit(refreshPreview: true) { working, snapshot in
+            guard let original = snapshot.overlays.first(where: { $0.id == overlay.id }) else { return }
+            guard original.isAnimated else {
+                try TimelineEditor.updateOverlay(overlay, in: &working)
+                return
+            }
+            // Text, colours and layer settings apply to the whole overlay;
+            // position, size, angle and opacity become a keyframe at the
+            // playhead.
+            let local = self.localTime(in: original)
+            var item = overlay
+            item.baseState = original.baseState
+            item.keyframes = original.keyframes
+            try TimelineEditor.updateOverlay(item, in: &working)
+            if overlay.baseState != original.state(at: local) {
+                try TimelineEditor.setKeyframe(overlayID: overlay.id, at: local, state: overlay.baseState, in: &working)
+            }
         }
     }
 

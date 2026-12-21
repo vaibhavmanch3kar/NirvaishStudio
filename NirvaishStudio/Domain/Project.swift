@@ -140,11 +140,17 @@ struct Clip: Codable, Equatable, Identifiable, Sendable {
     /// How this clip takes over from the one before it. Ignored on the
     /// first clip.
     var transitionIn: ClipTransition?
+    /// A slow glide from the clip's framing to another, over its length.
+    var motion: ClipMotion?
+    /// Makes one colour of the picture see-through (green screen), so
+    /// pictures placed behind the video show through.
+    var chromaKey: ChromaKey?
 
     static let speedRange: ClosedRange<Double> = 0.25...4
 
     enum CodingKeys: String, CodingKey {
         case id, mediaID, sourceStart, duration, volume, isMuted, speed, framing, look, transitionIn
+        case motion, chromaKey
     }
 
     /// How much of the source the clip uses.
@@ -166,6 +172,9 @@ extension Clip {
         framing = try container.decodeIfPresent(ClipFraming.self, forKey: .framing) ?? ClipFraming()
         look = try container.decodeIfPresent(ClipLook.self, forKey: .look) ?? ClipLook()
         transitionIn = try container.decodeIfPresent(ClipTransition.self, forKey: .transitionIn)
+        // Added in format 4.
+        motion = try container.decodeIfPresent(ClipMotion.self, forKey: .motion)
+        chromaKey = try container.decodeIfPresent(ChromaKey.self, forKey: .chromaKey)
     }
 }
 
@@ -251,6 +260,19 @@ struct Overlay: Codable, Equatable, TimedItem, Sendable {
     /// Clockwise.
     var rotationDegrees: Double = 0
     var opacity: Double = 1
+    /// Animation: fixed points the overlay glides between. Empty means it
+    /// stays as the values above say. Kept in time order.
+    var keyframes: [OverlayKeyframe] = []
+    /// Drawn under the video instead of on top. It shows where the video
+    /// leaves the canvas empty, or through a green screen.
+    var isBehindVideo: Bool = false
+    /// Pictures only: makes one colour see-through.
+    var chromaKey: ChromaKey?
+
+    enum CodingKeys: String, CodingKey {
+        case id, content, start, duration, lane, centerX, centerY, size, rotationDegrees, opacity
+        case keyframes, isBehindVideo, chromaKey
+    }
 
     static let defaultTextSize = 0.07
     static let defaultImageSize = 0.4
@@ -272,6 +294,26 @@ struct Overlay: Codable, Equatable, TimedItem, Sendable {
     }
 }
 
+extension Overlay {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        content = try container.decode(OverlayContent.self, forKey: .content)
+        start = try container.decode(MediaTime.self, forKey: .start)
+        duration = try container.decode(MediaTime.self, forKey: .duration)
+        lane = try container.decodeIfPresent(Int.self, forKey: .lane) ?? 0
+        centerX = try container.decodeIfPresent(Double.self, forKey: .centerX) ?? 0.5
+        centerY = try container.decodeIfPresent(Double.self, forKey: .centerY) ?? 0.5
+        size = try container.decode(Double.self, forKey: .size)
+        rotationDegrees = try container.decodeIfPresent(Double.self, forKey: .rotationDegrees) ?? 0
+        opacity = try container.decodeIfPresent(Double.self, forKey: .opacity) ?? 1
+        // Added in format 4.
+        keyframes = try container.decodeIfPresent([OverlayKeyframe].self, forKey: .keyframes) ?? []
+        isBehindVideo = try container.decodeIfPresent(Bool.self, forKey: .isBehindVideo) ?? false
+        chromaKey = try container.decodeIfPresent(ChromaKey.self, forKey: .chromaKey)
+    }
+}
+
 /// Music or other sound placed under the video.
 struct AudioClip: Codable, Equatable, TimedItem, Sendable {
     var id: UUID = UUID()
@@ -286,6 +328,34 @@ struct AudioClip: Codable, Equatable, TimedItem, Sendable {
     var isMuted: Bool = false
     var fadeIn: MediaTime = .zero
     var fadeOut: MediaTime = .zero
+    /// Voice-overs are marked as voice, so music can make room for them.
+    var role: AudioRole = .music
+    /// Music only: dips while a voice clip is playing.
+    var ducksUnderVoice: Bool = false
+
+    enum CodingKeys: String, CodingKey {
+        case id, mediaID, start, sourceStart, duration, lane, volume, isMuted, fadeIn, fadeOut
+        case role, ducksUnderVoice
+    }
+}
+
+extension AudioClip {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        mediaID = try container.decode(UUID.self, forKey: .mediaID)
+        start = try container.decode(MediaTime.self, forKey: .start)
+        sourceStart = try container.decode(MediaTime.self, forKey: .sourceStart)
+        duration = try container.decode(MediaTime.self, forKey: .duration)
+        lane = try container.decodeIfPresent(Int.self, forKey: .lane) ?? 0
+        volume = try container.decodeIfPresent(Double.self, forKey: .volume) ?? 1
+        isMuted = try container.decodeIfPresent(Bool.self, forKey: .isMuted) ?? false
+        fadeIn = try container.decodeIfPresent(MediaTime.self, forKey: .fadeIn) ?? .zero
+        fadeOut = try container.decodeIfPresent(MediaTime.self, forKey: .fadeOut) ?? .zero
+        // Added in format 4.
+        role = try container.decodeIfPresent(AudioRole.self, forKey: .role) ?? .music
+        ducksUnderVoice = try container.decodeIfPresent(Bool.self, forKey: .ducksUnderVoice) ?? false
+    }
 }
 
 struct Timeline: Codable, Equatable, Sendable {
@@ -382,7 +452,8 @@ struct Project: Codable, Equatable, Identifiable, Sendable {
     /// Bump when the saved format changes, and add a step to `ProjectMigrator`.
     /// 1: one video track. 2: adds overlays, audio clips and media kinds.
     /// 3: adds clip speed, framing, looks, transitions, presets and guides.
-    static let currentFormatVersion = 3
+    /// 4: adds keyframes, clip motion, green screen and audio roles.
+    static let currentFormatVersion = 4
 
     var formatVersion: Int = Project.currentFormatVersion
     var id: UUID = UUID()
