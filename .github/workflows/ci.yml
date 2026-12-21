@@ -163,6 +163,11 @@ jobs:
                       new = os.path.join(out, stem + ext)
                       if not os.path.exists(new):
                           os.rename(old, new)
+          # The artifact store refuses some characters in file names.
+          for name in os.listdir(out):
+              clean = re.sub(r'[\\"<>:|*?\r\n`]', '_', name)
+              if clean != name:
+                  os.rename(os.path.join(out, name), os.path.join(out, clean))
           PY
           for kind in standard small large; do
             bundle="test-artifacts/ui-$kind.xcresult"

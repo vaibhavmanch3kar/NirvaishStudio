@@ -265,8 +265,9 @@ private struct LaneItemCell: View {
     }
 
     var body: some View {
+        // One element, like a clip: its trim handles are offered as actions.
         cell
-            .accessibilityElement(children: .contain)
+            .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(kindLabel): \(title)")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier(identifier)

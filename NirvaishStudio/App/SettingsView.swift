@@ -41,7 +41,6 @@ struct SettingsView: View {
                     Text("Your projects and videos stay on this iPhone. Nirvaish Studio has no account, no tracking, and uploads nothing.")
                     Text("Videos you add are copied into the project, so the originals in Photos or Files are never changed.")
                 }
-                .foregroundStyle(.secondary)
 
                 Section("About") {
                     LabeledContent("Version", value: Self.versionText)

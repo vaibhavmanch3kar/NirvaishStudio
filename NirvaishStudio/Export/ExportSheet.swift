@@ -188,6 +188,7 @@ struct ExportSheet: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
+            .tint(Theme.accentStrong)
             .listRowBackground(Color.clear)
             .accessibilityIdentifier("export.start")
         }

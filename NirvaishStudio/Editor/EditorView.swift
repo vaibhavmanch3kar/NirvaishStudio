@@ -200,6 +200,7 @@ struct EditorView: View {
                     }
                     .disabled(model.isImporting)
                     .buttonStyle(.borderedProminent)
+                    .tint(Theme.accentStrong)
                     .accessibilityIdentifier("editor.empty.add")
                 }
                 .padding()
@@ -213,9 +214,11 @@ struct EditorView: View {
     // MARK: Transport
 
     private var transport: some View {
-        HStack(spacing: 18) {
+        HStack(spacing: 2) {
             Text("\(model.playhead.timecode) / \(model.duration.timecode)")
                 .font(.footnote.monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .foregroundStyle(.secondary)
                 .accessibilityLabel("Position \(model.playhead.shortLabel) of \(model.duration.shortLabel)")
                 .accessibilityIdentifier("editor.timecode")
@@ -234,6 +237,8 @@ struct EditorView: View {
                 }
             } label: {
                 Image(systemName: "rectangle.dashed")
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .accessibilityLabel("Guide lines")
             .accessibilityIdentifier("editor.guide")
@@ -241,6 +246,8 @@ struct EditorView: View {
                 model.undo()
             } label: {
                 Image(systemName: "arrow.uturn.backward")
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .disabled(!model.canUndo || model.isRecordingVoice)
             .accessibilityLabel("Undo")
@@ -249,6 +256,8 @@ struct EditorView: View {
                 model.redo()
             } label: {
                 Image(systemName: "arrow.uturn.forward")
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .disabled(!model.canRedo || model.isRecordingVoice)
             .accessibilityLabel("Redo")
@@ -331,11 +340,13 @@ struct EditorView: View {
             AudioClipRows(audio: audio, model: model)
                 .id(audio.id)
         } else if hasClips {
-            Text("Tap an item to select it. Drag its ends to trim; drag a selected title, photo or audio clip to move it. Pinch the timeline to zoom.")
+            Text("Tap an item to select it, then drag its ends to trim. Pinch the timeline to zoom.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 16)
+                .padding(.vertical, 6)
                 .frame(maxWidth: .infinity, minHeight: 44)
         }
     }
@@ -366,6 +377,9 @@ struct EditorView: View {
                 ToolButton(title: "Split", systemImage: "scissors", identifier: "editor.tool.split", disabled: !hasClips || busy) {
                     model.splitAtPlayhead()
                 }
+                ToolButton(title: "Delete", systemImage: "trash", identifier: "editor.tool.delete", disabled: model.selection == nil || busy) {
+                    model.deleteSelected()
+                }
                 ToolButton(title: "Adjust", systemImage: "slider.horizontal.3", identifier: "editor.tool.adjust", disabled: model.selectedClip == nil || busy) {
                     model.pause()
                     editingClip = model.selectedClip
@@ -380,14 +394,12 @@ struct EditorView: View {
                 ToolButton(title: "Later", systemImage: "arrow.right.to.line", identifier: "editor.tool.moveLater", disabled: !model.canMoveSelected(by: 1) || busy) {
                     model.moveSelected(by: 1)
                 }
-                ToolButton(title: "Delete", systemImage: "trash", identifier: "editor.tool.delete", disabled: model.selection == nil || busy) {
-                    model.deleteSelected()
-                }
             }
             .padding(.horizontal, 8)
         }
         .frame(height: 64)
         .background(Theme.editorBackground)
+        .accessibilityIdentifier("editor.tools")
     }
 
     /// Tools that work on the sound of the selected clip.

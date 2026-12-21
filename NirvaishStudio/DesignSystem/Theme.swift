@@ -4,7 +4,15 @@ import UIKit
 /// Colours and small shared pieces of the Nirvaish Studio look.
 enum Theme {
     /// Warm saffron used for the playhead, selection and primary actions.
-    static let accent = Color(red: 0.98, green: 0.62, blue: 0.16)
+    /// On a light background saffron is too pale to read as text, so the
+    /// light theme uses a deeper orange.
+    static let accent = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.98, green: 0.62, blue: 0.16, alpha: 1)
+            : UIColor(red: 0.70, green: 0.33, blue: 0.00, alpha: 1)
+    })
+    /// Behind white text on filled buttons, in either theme.
+    static let accentStrong = Color(red: 0.70, green: 0.33, blue: 0.00)
     static let editorBackground = Color(red: 0.07, green: 0.07, blue: 0.09)
     static let panel = Color(red: 0.13, green: 0.13, blue: 0.16)
     static let clipFill = Color(red: 0.20, green: 0.21, blue: 0.26)

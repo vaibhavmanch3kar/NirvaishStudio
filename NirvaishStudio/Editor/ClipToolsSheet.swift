@@ -96,6 +96,7 @@ struct ClipToolsSheet: View {
                     }
                     .buttonStyle(.bordered)
                     .font(.footnote)
+                    .accessibilityLabel(value == 1 ? "Normal speed" : String(format: "%g times speed", value))
                     .accessibilityIdentifier("clipTools.speed.\(value)")
                 }
             }

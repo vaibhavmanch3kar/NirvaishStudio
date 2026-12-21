@@ -143,6 +143,7 @@ struct ProjectListView: View {
             } actions: {
                 Button("New project") { showNewProject = true }
                     .buttonStyle(.borderedProminent)
+                    .tint(Theme.accentStrong)
                     .accessibilityIdentifier("home.empty.newProject")
             }
         } else if visibleProjects.isEmpty {
@@ -246,7 +247,7 @@ private struct ProjectCard: View {
             Text(summary.name)
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
-            Text("\(summary.canvas.title) · \(summary.modifiedAt.formatted(date: .abbreviated, time: .shortened))")
+            Text("\(summary.canvas.title) · \(summary.modifiedAt.formatted(date: .abbreviated, time: .omitted))")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
