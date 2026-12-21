@@ -1,0 +1,34 @@
+# Changelog
+
+## 1.0.0 (not released)
+
+Written in five phases on 21 December 2026. Nothing has been published.
+
+### Phase 5: testing and release preparation
+- UI tests that launch the app in a simulator and use it, on three screen sizes, with screenshots.
+- Apple's automated accessibility audit on each main screen.
+- Tests for awkward projects and files, and timings of the heavy operations.
+- Clips, titles and audio can be trimmed and moved through VoiceOver actions, not only by dragging.
+- The export screen warns when the phone is hot.
+- App icon, privacy manifest, export-compliance key, version 1.0.0.
+- The build machine also compiles the Release configuration for a real iPhone.
+
+### Phase 4: animation, green screen, sound tools, captions
+- Keyframes on titles and photos; titles and photos behind the video.
+- Green and blue screen on clips and photos; slow move across a clip.
+- Music lowers under voice; separate a clip's sound; cut out silences.
+- Captions from speech, on the phone only.
+
+### Phase 3: speed, framing, colour, transitions, voice-over, presets
+- Clip speed, fit and fill, zoom, turn, mirror.
+- Nine colour filters and seven adjustments; six transitions.
+- Voice-over recording; twelve creator presets; guide lines.
+
+### Phase 2: titles, photos, extra sound
+- Titles and photos over the video; added audio with volume and fades.
+- Rows for titles, photos and audio on the timeline.
+
+### Phase 1: projects, one video track, export
+- Projects saved after every edit; import from Photos and Files.
+- Trim, split, duplicate, reorder, delete, volume, undo and redo.
+- Export to MP4 or MOV, H.264 or HEVC, 480p to 4K.

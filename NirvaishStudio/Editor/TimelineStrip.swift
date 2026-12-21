@@ -210,7 +210,9 @@ private struct LaneItemCell: View {
 
     @State private var isDragging = false
 
-    var body: some View {
+    /// The drawing and the gestures. Kept apart from the accessibility
+    /// modifiers so the compiler can type-check each half.
+    private var cell: some View {
         HStack(spacing: 4) {
             Image(systemName: systemImage)
             if width > 60 {
@@ -260,8 +262,12 @@ private struct LaneItemCell: View {
                     .offset(x: 24)
             }
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(kindLabel): \(title)")
+    }
+
+    var body: some View {
+        cell
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("\(kindLabel): \(title)")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier(identifier)
         // The same edits as dragging, for people who cannot drag.
@@ -297,7 +303,7 @@ private struct ClipCell: View {
     let onTrimChanged: (TrimEdge, Double) -> Void
     let onTrimEnded: () -> Void
 
-    var body: some View {
+    private var cell: some View {
         ZStack(alignment: .bottomLeading) {
             Theme.clipFill
             if let mediaURL {
@@ -347,8 +353,12 @@ private struct ClipCell: View {
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Clip, \(clip.duration.shortLabel)")
+    }
+
+    var body: some View {
+        cell
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Clip, \(clip.duration.shortLabel)")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("editor.clip")
         // The trim handles are drag-only, so the same edits are offered as
