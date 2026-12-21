@@ -132,6 +132,13 @@ struct ExportSheet: View {
         }
     }
 
+    /// iOS slows the processor down when the phone is hot, and exporting
+    /// heats it further.
+    private static var deviceIsHot: Bool {
+        let state = ProcessInfo.processInfo.thermalState
+        return state == .serious || state == .critical
+    }
+
     private var outputSize: PixelSize {
         project.canvas.renderSize(shortSide: controller.settings.resolution.shortSide)
     }
@@ -162,6 +169,16 @@ struct ExportSheet: View {
             }
         } footer: {
             Text("Output: \(outputSize.width) × \(outputSize.height), \(project.timeline.duration.shortLabel) long. Keep the app open while it exports; iOS may pause an export when the app is in the background.")
+        }
+        if Self.deviceIsHot {
+            Section {
+                Label(
+                    "This iPhone is warm. The export will be slower than usual; letting the phone cool first helps.",
+                    systemImage: "thermometer.high"
+                )
+                .font(.footnote)
+                .accessibilityIdentifier("export.hot")
+            }
         }
         Section {
             Button {

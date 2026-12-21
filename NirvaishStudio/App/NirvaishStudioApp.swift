@@ -2,7 +2,7 @@ import SwiftUI
 
 @main
 struct NirvaishStudioApp: App {
-    @State private var store = ProjectStore()
+    @State private var store = NirvaishStudioApp.makeStore()
     @AppStorage(AppearanceSetting.storageKey) private var appearance = AppearanceSetting.system.rawValue
 
     var body: some Scene {
@@ -11,7 +11,21 @@ struct NirvaishStudioApp: App {
                 .environment(store)
                 .tint(Theme.accent)
                 .preferredColorScheme(AppearanceSetting(rawValue: appearance)?.colorScheme)
+                .task {
+                    #if DEBUG
+                    await UITestSupport.seedIfAsked(store)
+                    #endif
+                }
         }
+    }
+
+    @MainActor
+    private static func makeStore() -> ProjectStore {
+        #if DEBUG
+        return ProjectStore(rootURL: UITestSupport.makeStoreURL())
+        #else
+        return ProjectStore()
+        #endif
     }
 }
 

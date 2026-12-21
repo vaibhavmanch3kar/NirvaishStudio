@@ -1,0 +1,519 @@
+import XCTest
+
+/// Launches the real app in a simulator and uses it the way a person would.
+///
+/// The app is started with "-uiTesting", which gives it an empty store of its
+/// own, and usually "-uiTestSeed", which makes a project called Demo out of
+/// generated media: two three-second videos, a Marathi title, a picture and
+/// a tone. The system photo and file pickers are not driven by these tests.
+class StudioUITestCase: XCTestCase {
+    var app: XCUIApplication!
+
+    override func setUp() {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        app = XCUIApplication()
+    }
+
+    override func tearDown() {
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    func launch(seed: Bool = true, keep: Bool = false, extra: [String] = []) {
+        var arguments = ["-uiTesting"]
+        if seed { arguments.append("-uiTestSeed") }
+        if keep { arguments.append("-uiTestKeep") }
+        app.launchArguments = arguments + extra
+        app.launch()
+    }
+
+    /// Any element with this identifier, whatever kind it is.
+    func element(_ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    func all(_ identifier: String) -> XCUIElementQuery {
+        app.descendants(matching: .any).matching(identifier: identifier)
+    }
+
+    func snap(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @discardableResult
+    func require(_ identifier: String, timeout: TimeInterval = 15, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let found = element(identifier)
+        XCTAssertTrue(found.waitForExistence(timeout: timeout), "\(identifier) did not appear", file: file, line: line)
+        return found
+    }
+
+    /// Opens the seeded project and waits for its clips.
+    func openDemo(file: StaticString = #filePath, line: UInt = #line) {
+        let card = element("home.project.Demo")
+        // The first video a fresh simulator encodes can take minutes.
+        if !card.waitForExistence(timeout: 420) {
+            let failed = element("home.project.Seed failed").exists
+            XCTFail(failed ? "the app could not make its demo project" : "the demo project never appeared", file: file, line: line)
+            return
+        }
+        card.tap()
+        require("editor.playPause", timeout: 30, file: file, line: line)
+        XCTAssertTrue(all("editor.clip").firstMatch.waitForExistence(timeout: 30), "no clips in the editor", file: file, line: line)
+    }
+
+    func timecode() -> String {
+        element("editor.timecode").label
+    }
+
+    /// Waits until `condition` holds, checking a few times a second.
+    func wait(_ what: String, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line, until condition: () -> Bool) {
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end {
+            if condition() { return }
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        XCTAssertTrue(condition(), what, file: file, line: line)
+    }
+
+    /// Drags the timeline so the playhead moves about `seconds` forward.
+    /// A slow drag with a hold at the end, so the timeline does not coast.
+    func scrubForward(seconds: Double) {
+        let timeline = element("editor.timeline")
+        let start = timeline.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5))
+        // One second is 60 points at the starting zoom.
+        let end = start.withOffset(CGVector(dx: -60 * seconds, dy: 0))
+        start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.4)
+        Thread.sleep(forTimeInterval: 0.5)
+    }
+}
+
+// MARK: Layout on every screen size
+
+/// Run on a small, a standard and a large iPhone.
+final class LayoutTests: StudioUITestCase {
+    func testScreensInPortraitAndLandscape() {
+        launch()
+        XCTAssertTrue(element("home.newProject").waitForExistence(timeout: 30))
+        openDemo()
+        snap("01-editor-portrait")
+
+        for identifier in ["editor.playPause", "editor.export", "editor.tool.add", "editor.undo"] {
+            XCTAssertTrue(element(identifier).isHittable, "\(identifier) cannot be tapped in portrait")
+        }
+        XCTAssertTrue(element("editor.timeline").exists)
+
+        // Selecting a clip brings up its volume row.
+        all("editor.clip").firstMatch.tap()
+        require("editor.clip.mute")
+        XCTAssertTrue(element("editor.tool.adjust").isEnabled)
+        snap("02-editor-clip-selected")
+
+        element("editor.tool.adjust").tap()
+        require("clipTools.done")
+        snap("03-adjust-sheet")
+        element("clipTools.done").tap()
+
+        element("editor.export").tap()
+        require("export.start")
+        snap("04-export-sheet")
+        element("export.close").tap()
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 1.5)
+        snap("05-editor-landscape")
+        for identifier in ["editor.playPause", "editor.tool.add"] {
+            XCTAssertTrue(element(identifier).isHittable, "\(identifier) cannot be tapped in landscape")
+        }
+        XCTAssertTrue(element("editor.export").exists, "Export is missing in landscape")
+        XCTAssertTrue(element("editor.timeline").exists, "the timeline is missing in landscape")
+        XCUIDevice.shared.orientation = .portrait
+        Thread.sleep(forTimeInterval: 1)
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        require("home.project.Demo")
+        snap("06-home")
+    }
+
+    func testLargeTextAndLightTheme() {
+        launch(extra: [
+            "-appearance", "light",
+            "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL",
+        ])
+        XCTAssertTrue(element("home.newProject").waitForExistence(timeout: 30))
+        element("home.newProject").tap()
+        require("newProject.create")
+        snap("07-new-project-large-text")
+        app.buttons["Cancel"].tap()
+
+        element("home.settings").tap()
+        require("settings.clearExports")
+        snap("08-settings-large-text")
+        app.buttons["Done"].tap()
+
+        openDemo()
+        snap("09-editor-large-text")
+        for identifier in ["editor.playPause", "editor.export", "editor.tool.add"] {
+            XCTAssertTrue(element(identifier).isHittable, "\(identifier) cannot be tapped with large text")
+        }
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        require("home.project.Demo")
+        snap("10-home-large-text-light")
+    }
+}
+
+// MARK: Using the editor
+
+/// Run on a standard iPhone.
+final class EditorFlowTests: StudioUITestCase {
+    func testCreateRenameAndDeleteAProject() {
+        launch(seed: false)
+        require("home.empty.newProject", timeout: 30)
+        snap("20-home-empty")
+        element("home.empty.newProject").tap()
+        let name = require("newProject.name")
+        name.tap()
+        app.typeText("My film")
+        element("newProject.create").tap()
+
+        // A new project opens straight into the empty editor.
+        require("editor.empty.add")
+        XCTAssertFalse(element("editor.export").isEnabled, "Export should be off with nothing to export")
+        XCTAssertFalse(element("editor.tool.split").isEnabled)
+        snap("21-editor-empty")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        let card = require("home.project.My film")
+        card.press(forDuration: 1.2)
+        app.buttons["Rename"].tap()
+        let field = app.alerts.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText(" 2")
+        app.alerts.buttons["Save"].tap()
+        let renamed = require("home.project.My film 2")
+
+        renamed.press(forDuration: 1.2)
+        app.buttons["Duplicate"].tap()
+        wait("the copy should appear") { self.app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'home.project.'")).count == 2 }
+
+        renamed.press(forDuration: 1.2)
+        app.buttons["Delete"].tap()
+        let confirm = app.buttons["Delete \"My film 2\""]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        wait("only the copy should be left") { self.app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'home.project.'")).count == 1 }
+        XCTAssertFalse(element("home.project.My film 2").exists)
+    }
+
+    func testScrubSplitUndoRedoAndDelete() {
+        launch()
+        openDemo()
+        XCTAssertEqual(all("editor.clip").count, 2)
+        let atStart = timecode()
+
+        scrubForward(seconds: 1.2)
+        XCTAssertNotEqual(timecode(), atStart, "dragging the timeline should move the playhead")
+
+        element("editor.tool.split").tap()
+        XCTAssertFalse(app.alerts.firstMatch.exists, "splitting inside a clip should not complain")
+        wait("the clip should be cut in two") { self.all("editor.clip").count == 3 }
+        snap("22-after-split")
+
+        element("editor.undo").tap()
+        wait("Undo should join it again") { self.all("editor.clip").count == 2 }
+        element("editor.redo").tap()
+        wait("Redo should cut it again") { self.all("editor.clip").count == 3 }
+
+        all("editor.clip").firstMatch.tap()
+        XCTAssertTrue(element("editor.tool.delete").isEnabled)
+        element("editor.tool.duplicate").tap()
+        wait("Duplicate should add a clip") { self.all("editor.clip").count == 4 }
+        element("editor.tool.delete").tap()
+        wait("Delete should remove one") { self.all("editor.clip").count == 3 }
+
+        // Undo many times, quickly, then redo everything.
+        for _ in 0..<3 where element("editor.undo").isEnabled {
+            element("editor.undo").tap()
+        }
+        wait("three undos should lead back to the start") { self.all("editor.clip").count == 2 }
+        XCTAssertFalse(element("editor.undo").isEnabled)
+        for _ in 0..<3 {
+            element("editor.redo").tap()
+        }
+        wait("three redos should bring the edits back") { self.all("editor.clip").count == 3 }
+    }
+
+    func testTrimAClipByDraggingItsEnd() {
+        launch()
+        openDemo()
+        let before = timecode()
+        let clip = all("editor.clip").firstMatch
+        clip.tap()
+        require("editor.clip.mute")
+
+        // The yellow handle sits just inside the clip's right edge.
+        let handle = clip.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: -9, dy: 0))
+        let target = handle.withOffset(CGVector(dx: -90, dy: 0))
+        handle.press(forDuration: 0.2, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.3)
+
+        wait("the video should be shorter after the trim") { self.timecode() != before }
+        snap("23-after-trim")
+        element("editor.undo").tap()
+        wait("Undo should give the length back") { self.timecode() == before }
+    }
+
+    func testPlaybackMovesThePlayhead() {
+        launch()
+        openDemo()
+        let before = timecode()
+        let button = element("editor.playPause")
+        button.tap()
+        wait("the button should turn into Pause") { button.label == "Pause" }
+        wait("the playhead should move while playing", timeout: 15) { self.timecode() != before }
+        button.tap()
+        wait("the button should turn back into Play") { button.label == "Play" }
+    }
+
+    func testAddATitleAndAnimateIt() {
+        launch()
+        openDemo()
+        XCTAssertEqual(all("editor.overlayItem").count, 2)
+
+        element("editor.tool.text").tap()
+        let field = require("overlay.text.field")
+        field.tap()
+        app.typeText(" hello")
+        snap("24-text-sheet")
+        element("overlay.done").tap()
+
+        wait("the title should be on the timeline") { self.all("editor.overlayItem").count == 3 }
+        // The new title stays selected, so its controls are showing.
+        let keyframes = require("editor.overlay.keyframes")
+        XCTAssertTrue(element("editor.preview.overlay").exists, "the title should be drawn on the preview")
+        keyframes.tap()
+        let add = app.buttons["Add a keyframe here"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        add.tap()
+        wait("the title should have one keyframe") { keyframes.label.contains("1 keyframe") }
+        snap("25-title-with-keyframe")
+
+        element("editor.tool.delete").tap()
+        wait("Delete should remove the title") { self.all("editor.overlayItem").count == 2 }
+    }
+
+    func testAdjustSheetChangesTheSpeed() {
+        launch()
+        openDemo()
+        let before = timecode()
+        all("editor.clip").firstMatch.tap()
+        element("editor.tool.adjust").tap()
+        let faster = require("clipTools.speed.2.0")
+        faster.tap()
+        snap("26-adjust-speed")
+        element("clipTools.done").tap()
+        wait("a clip at double speed should make the video shorter") { self.timecode() != before }
+    }
+
+    func testAudioControls() {
+        launch()
+        openDemo()
+        let audio = require("editor.audioItem")
+        audio.tap()
+        let mute = require("editor.audio.mute")
+        XCTAssertEqual(mute.label, "Mute audio")
+        XCTAssertTrue(element("editor.audio.volume").exists)
+        XCTAssertTrue(element("editor.audio.fadeIn").exists)
+        XCTAssertTrue(element("editor.audio.ducking").exists)
+        snap("27-audio-selected")
+        mute.tap()
+        wait("the button should offer to unmute") { mute.label == "Unmute audio" }
+        element("editor.undo").tap()
+        wait("Undo should unmute") { mute.label == "Mute audio" }
+    }
+
+    func testEditsAreStillThereAfterTheAppIsClosed() {
+        launch()
+        openDemo()
+        scrubForward(seconds: 1.2)
+        element("editor.tool.split").tap()
+        wait("the clip should be cut in two") { self.all("editor.clip").count == 3 }
+        let length = timecode()
+
+        // No trip back to the home screen: the edit itself must have saved.
+        app.terminate()
+        launch(keep: true)
+        openDemo()
+        XCTAssertEqual(all("editor.clip").count, 3, "the split should have survived closing the app")
+        XCTAssertEqual(all("editor.overlayItem").count, 2)
+        XCTAssertEqual(all("editor.audioItem").count, 1)
+        XCTAssertEqual(String(timecode().suffix(4)), String(length.suffix(4)))
+    }
+
+    func testExportAVideoThenCancelASecondExport() throws {
+        launch()
+        openDemo()
+        element("editor.export").tap()
+        require("export.start").tap()
+        // Rendering six seconds at 1080p in a simulator on a build machine.
+        require("export.savePhotos", timeout: 420)
+        let size = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "1920 × 1080", "1920 × 1080")).firstMatch
+        XCTAssertTrue(size.exists, "the finished file should be reported as 1920 × 1080")
+        XCTAssertTrue(element("export.share").exists)
+        snap("28-export-finished")
+
+        app.buttons["Export again with other settings"].tap()
+        require("export.start").tap()
+        let cancel = element("export.cancel")
+        guard cancel.waitForExistence(timeout: 3) else {
+            throw XCTSkip("The second export finished before Cancel could be tapped.")
+        }
+        cancel.tap()
+        guard element("export.start").waitForExistence(timeout: 20) else {
+            if element("export.savePhotos").exists {
+                throw XCTSkip("The second export finished before the cancel took effect.")
+            }
+            XCTFail("after Cancel the settings should come back")
+            return
+        }
+        snap("29-export-cancelled")
+        element("export.close").tap()
+        XCTAssertTrue(element("editor.playPause").waitForExistence(timeout: 10))
+    }
+
+    func testRefusingTheMicrophoneIsExplained() throws {
+        app.resetAuthorizationStatus(for: .microphone)
+        launch()
+        openDemo()
+        element("editor.tool.voice").tap()
+
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let refuse = springboard.alerts.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] 'Don'")).firstMatch
+        guard refuse.waitForExistence(timeout: 15) else {
+            throw XCTSkip("iOS did not ask for the microphone in this simulator.")
+        }
+        refuse.tap()
+
+        let note = app.alerts["Please note"]
+        XCTAssertTrue(note.waitForExistence(timeout: 10), "the app should say why it cannot record")
+        let explains = note.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'microphone'")).firstMatch.exists
+        XCTAssertTrue(explains, "the message should mention the microphone")
+        snap("30-microphone-refused")
+        note.buttons["OK"].tap()
+        XCTAssertFalse(element("editor.recording").exists)
+        XCTAssertEqual(all("editor.audioItem").count, 1, "nothing should have been recorded")
+    }
+
+    func testRecordingAVoiceOver() throws {
+        app.resetAuthorizationStatus(for: .microphone)
+        launch()
+        openDemo()
+        element("editor.tool.voice").tap()
+
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.alerts.buttons.matching(NSPredicate(format: "label == 'Allow' OR label == 'OK'")).firstMatch
+        guard allow.waitForExistence(timeout: 15) else {
+            throw XCTSkip("iOS did not ask for the microphone in this simulator.")
+        }
+        allow.tap()
+
+        guard element("editor.recording").waitForExistence(timeout: 10) else {
+            let note = app.alerts["Please note"]
+            let reason = note.exists ? note.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " ") : "no message"
+            throw XCTSkip("Recording did not start on this machine: \(reason)")
+        }
+        XCTAssertFalse(element("editor.tool.split").isEnabled, "editing should be off while recording")
+        snap("31-recording")
+        Thread.sleep(forTimeInterval: 1.5)
+        element("editor.tool.voice").tap()
+        wait("the recording should land on the timeline", timeout: 15) { self.all("editor.audioItem").count == 2 }
+        snap("32-after-recording")
+    }
+}
+
+// MARK: Accessibility
+
+/// Apple's automated accessibility audit on each main screen. Every issue it
+/// reports is printed and attached; the test fails if there are any.
+final class AccessibilityAuditTests: StudioUITestCase {
+    private var issues: [String] = []
+
+    private func typeName(_ type: XCUIAccessibilityAuditType) -> String {
+        let names: [(XCUIAccessibilityAuditType, String)] = [
+            (.contrast, "contrast"),
+            (.elementDetection, "element detection"),
+            (.hitRegion, "hit region"),
+            (.sufficientElementDescription, "description"),
+            (.dynamicType, "dynamic type"),
+            (.textClipped, "text clipped"),
+            (.trait, "trait"),
+        ]
+        return names.first { type.contains($0.0) }?.1 ?? "other"
+    }
+
+    private func audit(_ screen: String) {
+        do {
+            try app.performAccessibilityAudit { issue in
+                let element = issue.element?.description ?? "no element"
+                let line = "A11Y|\(screen)|\(self.typeName(issue.auditType))|\(issue.compactDescription)|\(element)"
+                print(line)
+                self.issues.append(line)
+                return true
+            }
+        } catch {
+            let line = "A11Y|\(screen)|audit did not run|\(error.localizedDescription)|"
+            print(line)
+            issues.append(line)
+        }
+    }
+
+    func testAuditOfTheMainScreens() {
+        continueAfterFailure = true
+        launch()
+        XCTAssertTrue(element("home.newProject").waitForExistence(timeout: 30))
+        let card = element("home.project.Demo")
+        XCTAssertTrue(card.waitForExistence(timeout: 420))
+        audit("home")
+
+        element("home.newProject").tap()
+        require("newProject.create")
+        audit("new project")
+        app.buttons["Cancel"].tap()
+
+        element("home.settings").tap()
+        require("settings.clearExports")
+        audit("settings")
+        app.buttons["Done"].tap()
+
+        openDemo()
+        audit("editor")
+
+        all("editor.clip").firstMatch.tap()
+        require("editor.clip.mute")
+        audit("editor, clip selected")
+
+        element("editor.tool.adjust").tap()
+        require("clipTools.done")
+        audit("adjust clip")
+        element("clipTools.done").tap()
+
+        element("editor.tool.text").tap()
+        require("overlay.done")
+        audit("text")
+        element("overlay.done").tap()
+
+        element("editor.export").tap()
+        require("export.start")
+        audit("export")
+        element("export.close").tap()
+
+        let report = XCTAttachment(string: issues.isEmpty ? "No issues." : issues.joined(separator: "\n"))
+        report.name = "accessibility-issues"
+        report.lifetime = .keepAlways
+        add(report)
+        print("A11Y-TOTAL|\(issues.count)")
+        XCTAssertTrue(issues.isEmpty, "\(issues.count) accessibility issue(s); see the attached list")
+    }
+}

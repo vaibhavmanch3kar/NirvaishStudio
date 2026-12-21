@@ -264,6 +264,24 @@ private struct LaneItemCell: View {
         .accessibilityLabel("\(kindLabel): \(title)")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier(identifier)
+        // The same edits as dragging, for people who cannot drag.
+        .accessibilityAction(named: "Move half a second earlier") { nudgeMove(-0.5) }
+        .accessibilityAction(named: "Move half a second later") { nudgeMove(0.5) }
+        .accessibilityAction(named: "Trim half a second off the start") { nudgeTrim(.leading, 0.5) }
+        .accessibilityAction(named: "Trim half a second off the end") { nudgeTrim(.trailing, -0.5) }
+        .accessibilityAction(named: "Make half a second longer") { nudgeTrim(.trailing, 0.5) }
+    }
+
+    private func nudgeMove(_ seconds: Double) {
+        onBegan()
+        onMove(seconds)
+        onEnded()
+    }
+
+    private func nudgeTrim(_ edge: TrimEdge, _ seconds: Double) {
+        onBegan()
+        onTrim(edge, seconds)
+        onEnded()
     }
 }
 
@@ -333,6 +351,18 @@ private struct ClipCell: View {
         .accessibilityLabel("Clip, \(clip.duration.shortLabel)")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("editor.clip")
+        // The trim handles are drag-only, so the same edits are offered as
+        // actions for people who cannot drag.
+        .accessibilityAction(named: "Trim half a second off the start") { nudgeTrim(.leading, 0.5) }
+        .accessibilityAction(named: "Put half a second back at the start") { nudgeTrim(.leading, -0.5) }
+        .accessibilityAction(named: "Trim half a second off the end") { nudgeTrim(.trailing, -0.5) }
+        .accessibilityAction(named: "Put half a second back at the end") { nudgeTrim(.trailing, 0.5) }
+    }
+
+    private func nudgeTrim(_ edge: TrimEdge, _ seconds: Double) {
+        onTrimBegan()
+        onTrimChanged(edge, seconds)
+        onTrimEnded()
     }
 }
 

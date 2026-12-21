@@ -1,7 +1,11 @@
 name: Build and test
 
-# Builds the app and runs every test on a GitHub-hosted Mac, in an iPhone
-# simulator. This is how the project gets compiled without owning a Mac.
+# Builds the app and runs every test on a GitHub-hosted Mac, in iPhone
+# simulators. This is how the project gets compiled without owning a Mac.
+#
+# Unit and export tests run once. The UI tests launch the real app: the full
+# set on a standard iPhone, and the layout checks again on a small and a
+# large one. Screenshots, logs and a summary are kept as an artifact.
 
 on:
   push:
@@ -14,46 +18,182 @@ on:
 jobs:
   test:
     runs-on: macos-15
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
 
       - name: Show Xcode version
         run: xcodebuild -version
 
-      - name: Pick an available iPhone simulator
+      - name: Pick a standard, a small and a large iPhone simulator
         id: sim
         run: |
-          UDID=$(xcrun simctl list devices available -j | python3 -c "
-          import json, sys
+          xcrun simctl list devices available -j | python3 -c "
+          import json, os, sys
           data = json.load(sys.stdin)['devices']
+          phones = []
           for runtime in sorted(data, reverse=True):
               if 'iOS' not in runtime:
                   continue
-              for device in data[runtime]:
-                  if device['name'].startswith('iPhone'):
-                      print(device['udid'])
-                      sys.exit(0)
-          sys.exit(1)
-          ")
-          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
-          xcrun simctl list devices available | grep "$UDID"
+              phones = [d for d in data[runtime] if d['name'].startswith('iPhone')]
+              if phones:
+                  print('Runtime:', runtime)
+                  break
+          if not phones:
+              sys.exit('no iPhone simulator found')
+          def pick(words, avoid=()):
+              for word in words:
+                  for d in phones:
+                      if word in d['name'] and not any(a in d['name'] for a in avoid):
+                          return d
+              return None
+          large = pick(['Pro Max', 'Plus'])
+          small = pick(['iPhone SE', 'mini', '16e'])
+          plain = [d for d in phones if d not in (large, small)
+                   and not any(w in d['name'] for w in ('Pro', 'Plus', 'SE', 'mini', '16e'))]
+          standard = plain[0] if plain else (pick(['Pro'], avoid=['Max']) or phones[0])
+          out = open(os.environ['GITHUB_OUTPUT'], 'a')
+          for key, device in (('standard', standard), ('small', small), ('large', large)):
+              print(key, '->', device['name'] if device else 'none available')
+              out.write('%s=%s\n' % (key, device['udid'] if device else ''))
+              out.write('%s_name=%s\n' % (key, device['name'] if device else ''))
+          "
+          mkdir -p test-artifacts/logs
 
-      - name: Build and test
+      - name: Build the app and the tests
         run: |
           set -o pipefail
-          xcodebuild test \
+          xcodebuild build-for-testing \
             -project NirvaishStudio.xcodeproj \
             -scheme NirvaishStudio \
-            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
-            -resultBundlePath test-artifacts/NirvaishStudio.xcresult \
-            CODE_SIGNING_ALLOWED=NO | tee test-artifacts-build.log
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.standard }}" \
+            -derivedDataPath build/DerivedData \
+            | tee test-artifacts/logs/build.log
 
-      - name: Keep the logs and test results
+      - name: Unit, export, edge-case and speed tests
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project NirvaishStudio.xcodeproj \
+            -scheme NirvaishStudio \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.standard }}" \
+            -derivedDataPath build/DerivedData \
+            -only-testing:NirvaishStudioTests \
+            -resultBundlePath test-artifacts/unit.xcresult \
+            | tee test-artifacts/logs/unit.log
+
+      - name: UI tests on the standard iPhone (${{ steps.sim.outputs.standard_name }})
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project NirvaishStudio.xcodeproj \
+            -scheme NirvaishStudio \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.standard }}" \
+            -derivedDataPath build/DerivedData \
+            -parallel-testing-enabled NO \
+            -only-testing:NirvaishStudioUITests \
+            -resultBundlePath test-artifacts/ui-standard.xcresult \
+            | tee test-artifacts/logs/ui-standard.log
+
+      - name: Layout tests on the small iPhone (${{ steps.sim.outputs.small_name }})
+        if: (success() || failure()) && steps.sim.outputs.small != ''
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project NirvaishStudio.xcodeproj \
+            -scheme NirvaishStudio \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.small }}" \
+            -derivedDataPath build/DerivedData \
+            -parallel-testing-enabled NO \
+            -only-testing:NirvaishStudioUITests/LayoutTests \
+            -resultBundlePath test-artifacts/ui-small.xcresult \
+            | tee test-artifacts/logs/ui-small.log
+
+      - name: Layout tests on the large iPhone (${{ steps.sim.outputs.large_name }})
+        if: (success() || failure()) && steps.sim.outputs.large != ''
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project NirvaishStudio.xcodeproj \
+            -scheme NirvaishStudio \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.large }}" \
+            -derivedDataPath build/DerivedData \
+            -parallel-testing-enabled NO \
+            -only-testing:NirvaishStudioUITests/LayoutTests \
+            -resultBundlePath test-artifacts/ui-large.xcresult \
+            | tee test-artifacts/logs/ui-large.log
+
+      - name: Release build for a real iPhone (unsigned, compile check only)
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project NirvaishStudio.xcodeproj \
+            -scheme NirvaishStudio \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build/DerivedDataRelease \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee test-artifacts/logs/release-device-build.log
+          APP=build/DerivedDataRelease/Build/Products/Release-iphoneos/NirvaishStudio.app
+          LOG=test-artifacts/logs/release-device-build.log
+          echo "RELEASE|app size|$(du -sk "$APP" | cut -f1)|kilobytes" | tee -a "$LOG"
+          echo "RELEASE|privacy manifest|$(test -f "$APP/PrivacyInfo.xcprivacy" && echo present || echo MISSING)" | tee -a "$LOG"
+          echo "RELEASE|mentions of the test hook in the app|$(strings "$APP/NirvaishStudio" | grep -c uiTestSeed || true)" | tee -a "$LOG"
+          plutil -p "$APP/Info.plist" | grep -E "UsageDescription|ShortVersion|CFBundleVersion|Encryption|CFBundleIcon|MinimumOSVersion" | sed 's/^/RELEASE|plist|/' | tee -a "$LOG"
+
+      - name: Collect screenshots and the summary
+        if: always()
+        run: |
+          cat > rename_attachments.py <<'PY'
+          import json, os, re, sys
+          out = sys.argv[1]
+          manifest = os.path.join(out, 'manifest.json')
+          if os.path.exists(manifest):
+              for test in json.load(open(manifest)):
+                  for item in test.get('attachments', []):
+                      old = os.path.join(out, item.get('exportedFileName', ''))
+                      name = item.get('suggestedHumanReadableName') or ''
+                      if not name or not os.path.isfile(old):
+                          continue
+                      stem, ext = os.path.splitext(name)
+                      stem = re.sub(r'_\d+_[0-9A-Fa-f-]{36}$', '', stem)
+                      new = os.path.join(out, stem + ext)
+                      if not os.path.exists(new):
+                          os.rename(old, new)
+          PY
+          for kind in standard small large; do
+            bundle="test-artifacts/ui-$kind.xcresult"
+            [ -d "$bundle" ] || continue
+            out="test-artifacts/screenshots/$kind"
+            mkdir -p "$out"
+            xcrun xcresulttool export attachments --path "$bundle" --output-path "$out" || true
+            python3 rename_attachments.py "$out" || true
+          done
+          {
+            echo "Devices: standard=${{ steps.sim.outputs.standard_name }}, small=${{ steps.sim.outputs.small_name }}, large=${{ steps.sim.outputs.large_name }}"
+            xcodebuild -version | tr '\n' ' '; echo
+            for log in unit ui-standard ui-small ui-large; do
+              [ -f "test-artifacts/logs/$log.log" ] || continue
+              echo "== $log"
+              grep -E "Executed [0-9]+ tests|\*\* TEST|error:|Test Case .* (failed|skipped)" "test-artifacts/logs/$log.log" | sort -u | tail -60
+            done
+            echo "== speed (simulator on a build machine)"
+            grep -h "^PERF|" test-artifacts/logs/unit.log | sort -u || true
+            echo "== accessibility audit"
+            grep -h "A11Y" test-artifacts/logs/ui-standard.log | sed 's/^.*A11Y/A11Y/' | sort -u || true
+            echo "== release build"
+            grep -h "^RELEASE|\|BUILD SUCCEEDED\|BUILD FAILED" test-artifacts/logs/release-device-build.log || true
+          } > test-artifacts/summary.txt
+          cat test-artifacts/summary.txt
+          # Result bundles are large; the logs, screenshots and summary are what gets read.
+          rm -rf test-artifacts/*.xcresult
+
+      - name: Keep the logs, screenshots and summary
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-artifacts
-          path: |
-            test-artifacts
-            test-artifacts-build.log
+          path: test-artifacts
