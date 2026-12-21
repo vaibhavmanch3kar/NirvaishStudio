@@ -42,10 +42,21 @@ struct EditorView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var showPhotoPicker = false
     @State private var showFilePicker = false
+    @State private var photoPickerKind = ImportKind.video
+    @State private var filePickerKind = ImportKind.video
     @State private var pickedItems: [PhotosPickerItem] = []
     @State private var showExport = false
+    @State private var editingOverlay: Overlay?
 
-    private var hasClips: Bool { !model.project.timeline.clips.isEmpty }
+    private var hasClips: Bool { model.hasClips }
+
+    private var fileTypes: [UTType] {
+        switch filePickerKind {
+        case .video: return [.movie]
+        case .image: return [.image]
+        case .audio: return [.audio]
+        }
+    }
 
     var body: some View {
         Group {
@@ -100,28 +111,33 @@ struct EditorView: View {
             isPresented: $showPhotoPicker,
             selection: $pickedItems,
             maxSelectionCount: 10,
-            matching: .videos,
+            matching: photoPickerKind == .image ? .images : .videos,
             preferredItemEncoding: .current
         )
         .onChange(of: pickedItems) { _, items in
             guard !items.isEmpty else { return }
             pickedItems = []
-            Task { await model.importPicked(items) }
+            let kind = photoPickerKind
+            Task { await model.importPicked(items, kind: kind) }
         }
         .fileImporter(
             isPresented: $showFilePicker,
-            allowedContentTypes: [.movie],
+            allowedContentTypes: fileTypes,
             allowsMultipleSelection: true
         ) { result in
             switch result {
             case .success(let urls):
-                Task { await model.importFiles(urls) }
+                let kind = filePickerKind
+                Task { await model.importFiles(urls, kind: kind) }
             case .failure(let error):
                 model.errorMessage = error.localizedDescription
             }
         }
         .sheet(isPresented: $showExport) {
             ExportSheet(project: model.project, mediaDirectory: model.mediaDirectory)
+        }
+        .sheet(item: $editingOverlay) { overlay in
+            OverlayEditorSheet(model: model, overlay: overlay)
         }
         .alert("Please note", isPresented: errorBinding) {
             Button("OK", role: .cancel) { model.errorMessage = nil }
@@ -145,6 +161,9 @@ struct EditorView: View {
             Color.black
             if hasClips {
                 PlayerLayerView(player: model.player)
+                GeometryReader { geometry in
+                    OverlayCanvas(model: model, size: geometry.size)
+                }
                 if let problem = model.previewError {
                     Text(problem)
                         .font(.footnote)
@@ -161,10 +180,13 @@ struct EditorView: View {
                         .foregroundStyle(.secondary)
                     Text("Add a video to begin")
                         .foregroundStyle(.secondary)
-                    addMenu {
+                    Menu {
+                        videoSourceButtons
+                    } label: {
                         Label("Add video", systemImage: "plus")
                             .padding(.horizontal, 8)
                     }
+                    .disabled(model.isImporting)
                     .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("editor.empty.add")
                 }
@@ -218,15 +240,41 @@ struct EditorView: View {
         .tint(.white)
     }
 
-    // MARK: Inspector for the selected clip
+    // MARK: Inspector for the selected item
 
     @ViewBuilder
     private var inspector: some View {
         if let clip = model.selectedClip {
             ClipVolumeRow(clip: clip, model: model)
                 .id(clip.id)
+        } else if let overlay = model.selectedOverlay {
+            HStack(spacing: 12) {
+                Image(systemName: overlay.isText ? "textformat" : "photo")
+                    .frame(width: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.title(for: overlay))
+                        .font(.footnote)
+                        .lineLimit(1)
+                    Text("\(overlay.start.timecode) to \(overlay.end.timecode)")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Edit") {
+                    model.pause()
+                    editingOverlay = overlay
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("editor.overlay.edit")
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 44)
+            .tint(Theme.accent)
+        } else if let audio = model.selectedAudio {
+            AudioClipRows(audio: audio, model: model)
+                .id(audio.id)
         } else if hasClips {
-            Text("Tap a clip to select it. Drag its yellow edges to trim. Pinch the timeline to zoom.")
+            Text("Tap an item to select it. Drag its ends to trim; drag a selected title, photo or audio clip to move it. Pinch the timeline to zoom.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -245,10 +293,13 @@ struct EditorView: View {
                 }
                 .accessibilityIdentifier("editor.tool.add")
 
+                ToolButton(title: "Text", systemImage: "textformat", identifier: "editor.tool.text", disabled: !hasClips) {
+                    addText()
+                }
                 ToolButton(title: "Split", systemImage: "scissors", identifier: "editor.tool.split", disabled: !hasClips) {
                     model.splitAtPlayhead()
                 }
-                ToolButton(title: "Duplicate", systemImage: "plus.square.on.square", identifier: "editor.tool.duplicate", disabled: model.selectedClip == nil) {
+                ToolButton(title: "Duplicate", systemImage: "plus.square.on.square", identifier: "editor.tool.duplicate", disabled: model.selection == nil) {
                     model.duplicateSelected()
                 }
                 ToolButton(title: "Earlier", systemImage: "arrow.left.to.line", identifier: "editor.tool.moveEarlier", disabled: !model.canMoveSelected(by: -1)) {
@@ -257,7 +308,7 @@ struct EditorView: View {
                 ToolButton(title: "Later", systemImage: "arrow.right.to.line", identifier: "editor.tool.moveLater", disabled: !model.canMoveSelected(by: 1)) {
                     model.moveSelected(by: 1)
                 }
-                ToolButton(title: "Delete", systemImage: "trash", identifier: "editor.tool.delete", disabled: model.selectedClip == nil) {
+                ToolButton(title: "Delete", systemImage: "trash", identifier: "editor.tool.delete", disabled: model.selection == nil) {
                     model.deleteSelected()
                 }
             }
@@ -267,19 +318,70 @@ struct EditorView: View {
         .background(Theme.editorBackground)
     }
 
+    private func addText() {
+        if model.addText(), let overlay = model.selectedOverlay {
+            editingOverlay = overlay
+        }
+    }
+
+    private func pickFromPhotos(_ kind: ImportKind) {
+        model.pause()
+        photoPickerKind = kind
+        showPhotoPicker = true
+    }
+
+    private func pickFromFiles(_ kind: ImportKind) {
+        model.pause()
+        filePickerKind = kind
+        showFilePicker = true
+    }
+
+    @ViewBuilder
+    private var videoSourceButtons: some View {
+        Button {
+            pickFromPhotos(.video)
+        } label: {
+            Label("Video from Photos", systemImage: "photo.on.rectangle")
+        }
+        Button {
+            pickFromFiles(.video)
+        } label: {
+            Label("Video from Files", systemImage: "folder")
+        }
+    }
+
     private func addMenu<LabelView: View>(@ViewBuilder label: () -> LabelView) -> some View {
         Menu {
-            Button {
-                model.pause()
-                showPhotoPicker = true
-            } label: {
-                Label("From Photos", systemImage: "photo.on.rectangle")
+            Section("Video") {
+                videoSourceButtons
             }
-            Button {
-                model.pause()
-                showFilePicker = true
-            } label: {
-                Label("From Files", systemImage: "folder")
+            // Titles, photos and audio sit on top of the video, so they need
+            // a video first.
+            if hasClips {
+                Section("On top of the video") {
+                    Button {
+                        addText()
+                    } label: {
+                        Label("Text", systemImage: "textformat")
+                    }
+                    Button {
+                        pickFromPhotos(.image)
+                    } label: {
+                        Label("Photo from Photos", systemImage: "photo")
+                    }
+                    Button {
+                        pickFromFiles(.image)
+                    } label: {
+                        Label("Photo from Files", systemImage: "folder")
+                    }
+                }
+                Section("Sound") {
+                    Button {
+                        pickFromFiles(.audio)
+                    } label: {
+                        Label("Audio from Files", systemImage: "music.note")
+                    }
+                }
             }
         } label: {
             label()
@@ -352,6 +454,95 @@ private struct ClipVolumeRow: View {
         .onChange(of: clip.volume) { _, newValue in
             // Keeps the slider right after Undo or Redo.
             volume = newValue
+        }
+    }
+}
+
+/// Volume, mute and fades for one added audio clip. Each edit is committed
+/// when the finger lifts, so one drag is one undo step.
+private struct AudioClipRows: View {
+    let audio: AudioClip
+    let model: EditorViewModel
+
+    @State private var volume: Double
+    @State private var fadeIn: Double
+    @State private var fadeOut: Double
+
+    init(audio: AudioClip, model: EditorViewModel) {
+        self.audio = audio
+        self.model = model
+        _volume = State(initialValue: audio.volume)
+        _fadeIn = State(initialValue: audio.fadeIn.seconds)
+        _fadeOut = State(initialValue: audio.fadeOut.seconds)
+    }
+
+    /// A fade may use at most half of the clip, and at most five seconds.
+    private var longestFade: Double {
+        max(min(audio.duration.seconds / 2, 5), 0.1)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Button {
+                    model.setAudioMuted(!audio.isMuted, forAudio: audio.id)
+                } label: {
+                    Image(systemName: audio.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(audio.isMuted ? "Unmute audio" : "Mute audio")
+                .accessibilityIdentifier("editor.audio.mute")
+
+                Slider(value: $volume, in: 0...2) { editing in
+                    if !editing {
+                        model.setAudioVolume(volume, forAudio: audio.id)
+                    }
+                }
+                .disabled(audio.isMuted)
+                .accessibilityLabel("Audio volume")
+                .accessibilityValue("\(Int((volume * 100).rounded())) percent")
+                .accessibilityIdentifier("editor.audio.volume")
+
+                Text("\(Int((volume * 100).rounded()))%")
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .frame(width: 48, alignment: .trailing)
+            }
+            HStack(spacing: 10) {
+                fadeSlider(title: "Fade in", value: $fadeIn, identifier: "editor.audio.fadeIn")
+                fadeSlider(title: "Fade out", value: $fadeOut, identifier: "editor.audio.fadeOut")
+            }
+            .frame(minHeight: 40)
+        }
+        .padding(.horizontal, 16)
+        .tint(Theme.accent)
+        .onChange(of: audio) { _, newValue in
+            // Keeps the sliders right after Undo, Redo or a trim.
+            volume = newValue.volume
+            fadeIn = newValue.fadeIn.seconds
+            fadeOut = newValue.fadeOut.seconds
+        }
+    }
+
+    private func fadeSlider(title: String, value: Binding<Double>, identifier: String) -> some View {
+        let seconds = String(format: "%.1f", value.wrappedValue)
+        return HStack(spacing: 6) {
+            Text(verbatim: "\(title) \(seconds)s")
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .fixedSize()
+            Slider(value: value, in: 0...longestFade) { editing in
+                if !editing {
+                    model.setAudioFades(
+                        fadeIn: MediaTime(seconds: fadeIn),
+                        fadeOut: MediaTime(seconds: fadeOut),
+                        forAudio: audio.id
+                    )
+                }
+            }
+            .accessibilityLabel(title)
+            .accessibilityValue(Text(verbatim: "\(seconds) seconds"))
+            .accessibilityIdentifier(identifier)
         }
     }
 }

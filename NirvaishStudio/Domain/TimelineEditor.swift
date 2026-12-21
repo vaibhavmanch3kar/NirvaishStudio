@@ -6,6 +6,8 @@ enum TimelineEditError: LocalizedError, Equatable {
     case tooCloseToEdge
     case invalidClip
     case invalidIndex
+    case emptyTimeline
+    case itemNotFound
 
     var errorDescription: String? {
         switch self {
@@ -14,8 +16,15 @@ enum TimelineEditError: LocalizedError, Equatable {
         case .tooCloseToEdge: return "The playhead is too close to the edge of the clip to split there."
         case .invalidClip: return "That clip has no playable length."
         case .invalidIndex: return "The clip cannot be moved there."
+        case .emptyTimeline: return "Add a video first. Text, photos and audio sit on top of the video."
+        case .itemNotFound: return "That item is no longer on the timeline."
         }
     }
+}
+
+enum TrimEdge: Sendable {
+    case leading
+    case trailing
 }
 
 /// Every edit to the timeline goes through these functions, so the rules that
@@ -121,9 +130,212 @@ enum TimelineEditor {
         timeline.clips[index].isMuted = muted
     }
 
-    /// Repairs a timeline loaded from disk: drops clips whose media is not in
-    /// the project and pulls every range back inside its source. Returns how
-    /// many clips were dropped.
+    // MARK: Overlays and audio
+
+    static let defaultOverlayDuration = MediaTime(seconds: 3)
+
+    /// The lowest row on which a new item would not overlap another.
+    static func freeLane<Item: TimedItem>(
+        start: MediaTime, duration: MediaTime, among items: [Item], ignoring ignoredID: UUID? = nil
+    ) -> Int {
+        var lane = 0
+        while items.contains(where: {
+            $0.id != ignoredID && $0.lane == lane && $0.overlaps(start: start, duration: duration)
+        }) {
+            lane += 1
+        }
+        return lane
+    }
+
+    /// Adds a title or picture at `time`, three seconds long or up to the end
+    /// of the video, whichever is shorter.
+    @discardableResult
+    static func addOverlay(
+        _ content: OverlayContent, at time: MediaTime, size: Double, in timeline: inout Timeline
+    ) throws -> UUID {
+        let total = timeline.duration
+        guard total > .zero else { throw TimelineEditError.emptyTimeline }
+        let start = time.clamped(.zero, max(.zero, total - minimumClipDuration))
+        let duration = min(defaultOverlayDuration, total - start)
+        var overlay = Overlay(content: content, start: start, duration: duration, size: size)
+        overlay.lane = freeLane(start: start, duration: duration, among: timeline.overlays)
+        timeline.overlays.append(overlay)
+        return overlay.id
+    }
+
+    /// Adds sound at `time`, as long as the file or up to the end of the video.
+    @discardableResult
+    static func addAudio(media: MediaItem, at time: MediaTime, in timeline: inout Timeline) throws -> UUID {
+        let total = timeline.duration
+        guard total > .zero else { throw TimelineEditError.emptyTimeline }
+        guard media.duration > .zero else { throw TimelineEditError.invalidClip }
+        let start = time.clamped(.zero, max(.zero, total - minimumClipDuration))
+        let duration = min(media.duration, total - start)
+        var clip = AudioClip(mediaID: media.id, start: start, sourceStart: .zero, duration: duration)
+        clip.lane = freeLane(start: start, duration: duration, among: timeline.audioClips)
+        timeline.audioClips.append(clip)
+        return clip.id
+    }
+
+    static func moveOverlay(id: UUID, toStart newStart: MediaTime, in timeline: inout Timeline) throws {
+        guard let index = timeline.overlays.firstIndex(where: { $0.id == id }) else { throw TimelineEditError.itemNotFound }
+        var item = timeline.overlays[index]
+        item.start = newStart.clamped(.zero, max(.zero, timeline.duration - item.duration))
+        item.lane = freeLane(start: item.start, duration: item.duration, among: timeline.overlays, ignoring: id)
+        timeline.overlays[index] = item
+    }
+
+    static func moveAudio(id: UUID, toStart newStart: MediaTime, in timeline: inout Timeline) throws {
+        guard let index = timeline.audioClips.firstIndex(where: { $0.id == id }) else { throw TimelineEditError.itemNotFound }
+        var item = timeline.audioClips[index]
+        item.start = newStart.clamped(.zero, max(.zero, timeline.duration - item.duration))
+        item.lane = freeLane(start: item.start, duration: item.duration, among: timeline.audioClips, ignoring: id)
+        timeline.audioClips[index] = item
+    }
+
+    /// Drags one edge of an overlay. Positive `delta` is later in time.
+    static func trimOverlay(id: UUID, edge: TrimEdge, by delta: MediaTime, in timeline: inout Timeline) throws {
+        guard let index = timeline.overlays.firstIndex(where: { $0.id == id }) else { throw TimelineEditError.itemNotFound }
+        var item = timeline.overlays[index]
+        let shortest = min(minimumClipDuration, item.duration)
+        switch edge {
+        case .leading:
+            let end = item.end
+            let newStart = (item.start + delta).clamped(.zero, max(item.start, end - shortest))
+            item.start = newStart
+            item.duration = end - newStart
+        case .trailing:
+            let longest = max(shortest, timeline.duration - item.start)
+            item.duration = (item.duration + delta).clamped(shortest, longest)
+        }
+        item.lane = freeLane(start: item.start, duration: item.duration, among: timeline.overlays, ignoring: id)
+        timeline.overlays[index] = item
+    }
+
+    /// Drags one edge of an audio clip. The leading edge cannot reveal sound
+    /// from before the start of the file; the trailing edge cannot run past
+    /// the end of the file or of the video.
+    static func trimAudio(
+        id: UUID, edge: TrimEdge, by delta: MediaTime, mediaDuration: MediaTime, in timeline: inout Timeline
+    ) throws {
+        guard let index = timeline.audioClips.firstIndex(where: { $0.id == id }) else { throw TimelineEditError.itemNotFound }
+        var item = timeline.audioClips[index]
+        let shortest = min(minimumClipDuration, item.duration)
+        switch edge {
+        case .leading:
+            let end = item.end
+            let earliest = max(.zero, item.start - item.sourceStart)
+            let latest = max(item.start, end - shortest)
+            let newStart = (item.start + delta).clamped(earliest, latest)
+            item.sourceStart = item.sourceStart + (newStart - item.start)
+            item.start = newStart
+            item.duration = end - newStart
+        case .trailing:
+            let bySource = mediaDuration - item.sourceStart
+            let byTimeline = timeline.duration - item.start
+            let longest = max(shortest, min(bySource, byTimeline))
+            item.duration = (item.duration + delta).clamped(shortest, longest)
+        }
+        clampFades(&item)
+        item.lane = freeLane(start: item.start, duration: item.duration, among: timeline.audioClips, ignoring: id)
+        timeline.audioClips[index] = item
+    }
+
+    static func removeOverlay(id: UUID, from timeline: inout Timeline) throws {
+        guard let index = timeline.overlays.firstIndex(where: { $0.id == id }) else { throw TimelineEditError.itemNotFound }
+        timeline.overlays.remove(at: index)
+    }
+
+    static func removeAudio(id: UUID, from timeline: inout Timeline) throws {
+        guard let index = timeline.audioClips.firstIndex(where: { $0.id == id }) else { throw TimelineEditError.itemNotFound }
+        timeline.audioClips.remove(at: index)
+    }
+
+    /// Copies an overlay onto a free row at the same time, nudged down and
+    /// right so the copy is visible.
+    @discardableResult
+    static func duplicateOverlay(id: UUID, in timeline: inout Timeline) throws -> UUID {
+        guard var copy = timeline.overlays.first(where: { $0.id == id }) else { throw TimelineEditError.itemNotFound }
+        copy.id = UUID()
+        copy.centerX = min(copy.centerX + 0.05, 1)
+        copy.centerY = min(copy.centerY + 0.05, 1)
+        copy.lane = freeLane(start: copy.start, duration: copy.duration, among: timeline.overlays)
+        timeline.overlays.append(copy)
+        return copy.id
+    }
+
+    @discardableResult
+    static func duplicateAudio(id: UUID, in timeline: inout Timeline) throws -> UUID {
+        guard var copy = timeline.audioClips.first(where: { $0.id == id }) else { throw TimelineEditError.itemNotFound }
+        copy.id = UUID()
+        copy.lane = freeLane(start: copy.start, duration: copy.duration, among: timeline.audioClips)
+        timeline.audioClips.append(copy)
+        return copy.id
+    }
+
+    /// Replaces an overlay's look and position. Time and row are kept from
+    /// the timeline; out-of-range values are pulled back into range.
+    static func updateOverlay(_ updated: Overlay, in timeline: inout Timeline) throws {
+        guard let index = timeline.overlays.firstIndex(where: { $0.id == updated.id }) else { throw TimelineEditError.itemNotFound }
+        var item = updated
+        item.start = timeline.overlays[index].start
+        item.duration = timeline.overlays[index].duration
+        item.lane = timeline.overlays[index].lane
+        item.centerX = min(max(item.centerX, 0), 1)
+        item.centerY = min(max(item.centerY, 0), 1)
+        item.size = min(max(item.size, item.sizeRange.lowerBound), item.sizeRange.upperBound)
+        item.opacity = min(max(item.opacity, 0), 1)
+        item.rotationDegrees = min(max(item.rotationDegrees, -180), 180)
+        timeline.overlays[index] = item
+    }
+
+    static func setAudioVolume(id: UUID, volume: Double, in timeline: inout Timeline) throws {
+        guard let index = timeline.audioClips.firstIndex(where: { $0.id == id }) else { throw TimelineEditError.itemNotFound }
+        timeline.audioClips[index].volume = min(max(volume, 0), 2)
+    }
+
+    static func setAudioMuted(id: UUID, muted: Bool, in timeline: inout Timeline) throws {
+        guard let index = timeline.audioClips.firstIndex(where: { $0.id == id }) else { throw TimelineEditError.itemNotFound }
+        timeline.audioClips[index].isMuted = muted
+    }
+
+    static func setAudioFades(id: UUID, fadeIn: MediaTime, fadeOut: MediaTime, in timeline: inout Timeline) throws {
+        guard let index = timeline.audioClips.firstIndex(where: { $0.id == id }) else { throw TimelineEditError.itemNotFound }
+        timeline.audioClips[index].fadeIn = max(fadeIn, .zero)
+        timeline.audioClips[index].fadeOut = max(fadeOut, .zero)
+        clampFades(&timeline.audioClips[index])
+    }
+
+    /// Each fade may use at most half of the clip, so they never overlap.
+    private static func clampFades(_ clip: inout AudioClip) {
+        let half = MediaTime(ticks: clip.duration.ticks / 2)
+        clip.fadeIn = min(clip.fadeIn, half)
+        clip.fadeOut = min(clip.fadeOut, half)
+    }
+
+    /// Call after the main track changed length: overlays and audio that now
+    /// run past the end are shortened, and those that start after it are
+    /// removed.
+    static func fitAttachments(_ timeline: inout Timeline) {
+        let total = timeline.duration
+        timeline.overlays = timeline.overlays.compactMap { item in
+            guard item.start < total else { return nil }
+            var item = item
+            item.duration = min(item.duration, total - item.start)
+            return item.duration > .zero ? item : nil
+        }
+        timeline.audioClips = timeline.audioClips.compactMap { item in
+            guard item.start < total else { return nil }
+            var item = item
+            item.duration = min(item.duration, total - item.start)
+            clampFades(&item)
+            return item.duration > .zero ? item : nil
+        }
+    }
+
+    /// Repairs a timeline loaded from disk: drops clips, pictures and audio
+    /// whose media is not in the project and pulls every range back inside its
+    /// source. Returns how many items were dropped.
     @discardableResult
     static func sanitize(_ timeline: inout Timeline, media: [MediaItem]) -> Int {
         var dropped = 0
@@ -143,6 +355,25 @@ enum TimelineEditor {
             repaired.append(clip)
         }
         timeline.clips = repaired
+
+        let overlayCount = timeline.overlays.count
+        timeline.overlays.removeAll { overlay in
+            guard let mediaID = overlay.imageMediaID else { return false }
+            return !media.contains { $0.id == mediaID }
+        }
+        let audioCount = timeline.audioClips.count
+        timeline.audioClips = timeline.audioClips.compactMap { clip in
+            guard let item = media.first(where: { $0.id == clip.mediaID }), item.duration > .zero else { return nil }
+            var clip = clip
+            clip.sourceStart = clip.sourceStart.clamped(.zero, item.duration)
+            clip.duration = min(clip.duration, item.duration - clip.sourceStart)
+            clip.volume = min(max(clip.volume, 0), 2)
+            return clip.duration > .zero ? clip : nil
+        }
+        let beforeFit = timeline.overlays.count + timeline.audioClips.count
+        fitAttachments(&timeline)
+        let afterFit = timeline.overlays.count + timeline.audioClips.count
+        dropped += (overlayCount + audioCount) - beforeFit + (beforeFit - afterFit)
         return dropped
     }
 }

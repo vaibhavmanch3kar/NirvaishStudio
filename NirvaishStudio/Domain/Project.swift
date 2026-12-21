@@ -62,6 +62,12 @@ enum CanvasPreset: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum MediaKind: String, Codable, Sendable {
+    case video
+    case audio
+    case image
+}
+
 /// A source file copied into the project's Media folder.
 struct MediaItem: Codable, Equatable, Identifiable, Sendable {
     var id: UUID
@@ -69,15 +75,54 @@ struct MediaItem: Codable, Equatable, Identifiable, Sendable {
     var fileName: String
     /// Name the file had when it was imported, for display.
     var originalName: String
+    /// Zero for images.
     var duration: MediaTime
-    /// Display size after the recorded orientation is applied.
+    /// Display size after the recorded orientation is applied. Zero for audio.
     var pixelWidth: Int
     var pixelHeight: Int
     var hasAudio: Bool
+    var kind: MediaKind
+
+    init(
+        id: UUID,
+        fileName: String,
+        originalName: String,
+        duration: MediaTime,
+        pixelWidth: Int,
+        pixelHeight: Int,
+        hasAudio: Bool,
+        kind: MediaKind = .video
+    ) {
+        self.id = id
+        self.fileName = fileName
+        self.originalName = originalName
+        self.duration = duration
+        self.pixelWidth = pixelWidth
+        self.pixelHeight = pixelHeight
+        self.hasAudio = hasAudio
+        self.kind = kind
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, fileName, originalName, duration, pixelWidth, pixelHeight, hasAudio, kind
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        fileName = try container.decode(String.self, forKey: .fileName)
+        originalName = try container.decode(String.self, forKey: .originalName)
+        duration = try container.decode(MediaTime.self, forKey: .duration)
+        pixelWidth = try container.decode(Int.self, forKey: .pixelWidth)
+        pixelHeight = try container.decode(Int.self, forKey: .pixelHeight)
+        hasAudio = try container.decode(Bool.self, forKey: .hasAudio)
+        // Format 1 had only video.
+        kind = try container.decodeIfPresent(MediaKind.self, forKey: .kind) ?? .video
+    }
 }
 
-/// A trimmed piece of a media item placed on a track. Non-destructive: it only
-/// stores which part of the source to show.
+/// A trimmed piece of a video placed on the main track. Non-destructive: it
+/// only stores which part of the source to show.
 struct Clip: Codable, Equatable, Identifiable, Sendable {
     var id: UUID = UUID()
     var mediaID: UUID
@@ -96,18 +141,141 @@ enum TrackKind: String, Codable, Sendable {
     case video
 }
 
-/// A row of clips. On the primary video track clips sit back to back with no
-/// gaps, so a clip's start time is the sum of the durations before it.
+/// The main row of clips. Clips sit back to back with no gaps, so a clip's
+/// start time is the sum of the durations before it.
 struct Track: Codable, Equatable, Identifiable, Sendable {
     var id: UUID = UUID()
     var kind: TrackKind = .video
     var clips: [Clip] = []
 }
 
+/// Something placed freely in time above or below the main track.
+protocol TimedItem: Identifiable where ID == UUID {
+    var id: UUID { get set }
+    var start: MediaTime { get set }
+    var duration: MediaTime { get set }
+    /// Which row it is drawn on. Higher overlay rows are drawn on top.
+    var lane: Int { get set }
+}
+
+extension TimedItem {
+    var end: MediaTime { start + duration }
+
+    func overlaps(start otherStart: MediaTime, duration otherDuration: MediaTime) -> Bool {
+        start < otherStart + otherDuration && otherStart < end
+    }
+}
+
+struct RGBAColor: Codable, Equatable, Sendable {
+    var red: Double
+    var green: Double
+    var blue: Double
+    var alpha: Double = 1
+
+    static let white = RGBAColor(red: 1, green: 1, blue: 1)
+    static let black = RGBAColor(red: 0, green: 0, blue: 0)
+
+    /// Swatches offered in the text editor.
+    static let palette: [RGBAColor] = [
+        .white,
+        .black,
+        RGBAColor(red: 0.98, green: 0.62, blue: 0.16),
+        RGBAColor(red: 1.00, green: 0.84, blue: 0.20),
+        RGBAColor(red: 0.93, green: 0.26, blue: 0.27),
+        RGBAColor(red: 0.91, green: 0.30, blue: 0.60),
+        RGBAColor(red: 0.26, green: 0.60, blue: 0.96),
+        RGBAColor(red: 0.20, green: 0.78, blue: 0.48),
+    ]
+}
+
+struct TextStyle: Codable, Equatable, Sendable {
+    var text: String
+    var color: RGBAColor = .white
+    var isBold: Bool = true
+    /// A dark rounded box behind the text.
+    var hasBackground: Bool = false
+    var hasShadow: Bool = true
+}
+
+enum OverlayContent: Codable, Equatable, Sendable {
+    case text(TextStyle)
+    case image(mediaID: UUID)
+}
+
+/// A title or a picture shown on top of the video for part of the timeline.
+struct Overlay: Codable, Equatable, TimedItem, Sendable {
+    var id: UUID = UUID()
+    var content: OverlayContent
+    var start: MediaTime
+    var duration: MediaTime
+    var lane: Int = 0
+    /// Centre of the overlay as a fraction of the canvas, measured from the
+    /// top-left corner. (0.5, 0.5) is the middle.
+    var centerX: Double = 0.5
+    var centerY: Double = 0.5
+    /// Text: letter height as a fraction of the canvas height.
+    /// Image: width as a fraction of the canvas width.
+    var size: Double
+    /// Clockwise.
+    var rotationDegrees: Double = 0
+    var opacity: Double = 1
+
+    static let defaultTextSize = 0.07
+    static let defaultImageSize = 0.4
+    static let textSizeRange: ClosedRange<Double> = 0.02...0.3
+    static let imageSizeRange: ClosedRange<Double> = 0.05...2
+
+    var isText: Bool {
+        if case .text = content { return true }
+        return false
+    }
+
+    var sizeRange: ClosedRange<Double> {
+        isText ? Self.textSizeRange : Self.imageSizeRange
+    }
+
+    var imageMediaID: UUID? {
+        if case .image(let mediaID) = content { return mediaID }
+        return nil
+    }
+}
+
+/// Music or other sound placed under the video.
+struct AudioClip: Codable, Equatable, TimedItem, Sendable {
+    var id: UUID = UUID()
+    var mediaID: UUID
+    /// Where on the timeline it begins.
+    var start: MediaTime
+    /// Where in the source file it begins.
+    var sourceStart: MediaTime
+    var duration: MediaTime
+    var lane: Int = 0
+    var volume: Double = 1
+    var isMuted: Bool = false
+    var fadeIn: MediaTime = .zero
+    var fadeOut: MediaTime = .zero
+}
+
 struct Timeline: Codable, Equatable, Sendable {
     var tracks: [Track] = [Track()]
+    var overlays: [Overlay] = []
+    var audioClips: [AudioClip] = []
 
-    /// Clips of the primary video track.
+    init() {}
+
+    enum CodingKeys: String, CodingKey {
+        case tracks, overlays, audioClips
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        tracks = try container.decodeIfPresent([Track].self, forKey: .tracks) ?? [Track()]
+        // Added in format 2.
+        overlays = try container.decodeIfPresent([Overlay].self, forKey: .overlays) ?? []
+        audioClips = try container.decodeIfPresent([AudioClip].self, forKey: .audioClips) ?? []
+    }
+
+    /// Clips of the main video track.
     var clips: [Clip] {
         get { tracks.first?.clips ?? [] }
         set {
@@ -116,6 +284,8 @@ struct Timeline: Codable, Equatable, Sendable {
         }
     }
 
+    /// The length of the project. The main video track decides it; overlays
+    /// and audio never extend it.
     var duration: MediaTime {
         clips.reduce(MediaTime.zero) { $0 + $1.duration }
     }
@@ -138,11 +308,20 @@ struct Timeline: Codable, Equatable, Sendable {
         }
         return nil
     }
+
+    var overlayLaneCount: Int {
+        (overlays.map(\.lane).max() ?? -1) + 1
+    }
+
+    var audioLaneCount: Int {
+        (audioClips.map(\.lane).max() ?? -1) + 1
+    }
 }
 
 struct Project: Codable, Equatable, Identifiable, Sendable {
     /// Bump when the saved format changes, and add a step to `ProjectMigrator`.
-    static let currentFormatVersion = 1
+    /// 1: one video track. 2: adds overlays, audio clips and media kinds.
+    static let currentFormatVersion = 2
 
     var formatVersion: Int = Project.currentFormatVersion
     var id: UUID = UUID()
@@ -155,6 +334,10 @@ struct Project: Codable, Equatable, Identifiable, Sendable {
     var timeline: Timeline = Timeline()
 
     func mediaItem(for clip: Clip) -> MediaItem? {
-        media.first { $0.id == clip.mediaID }
+        mediaItem(id: clip.mediaID)
+    }
+
+    func mediaItem(id: UUID) -> MediaItem? {
+        media.first { $0.id == id }
     }
 }

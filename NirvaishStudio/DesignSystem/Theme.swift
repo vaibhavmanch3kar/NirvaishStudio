@@ -8,6 +8,9 @@ enum Theme {
     static let editorBackground = Color(red: 0.07, green: 0.07, blue: 0.09)
     static let panel = Color(red: 0.13, green: 0.13, blue: 0.16)
     static let clipFill = Color(red: 0.20, green: 0.21, blue: 0.26)
+    static let textItem = Color(red: 0.45, green: 0.33, blue: 0.78)
+    static let imageItem = Color(red: 0.16, green: 0.52, blue: 0.60)
+    static let audioItem = Color(red: 0.17, green: 0.50, blue: 0.33)
     static let cornerRadius: CGFloat = 12
 }
 

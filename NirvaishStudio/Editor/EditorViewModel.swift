@@ -3,10 +3,20 @@ import Observation
 import PhotosUI
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
-enum TrimEdge {
-    case leading
-    case trailing
+/// What is selected on the timeline.
+enum EditorSelection: Equatable {
+    case clip(UUID)
+    case overlay(UUID)
+    case audio(UUID)
+}
+
+/// What kind of file an import is bringing in.
+enum ImportKind {
+    case video
+    case image
+    case audio
 }
 
 /// State and actions of one open project: the timeline, undo history,
@@ -17,7 +27,7 @@ final class EditorViewModel {
     private(set) var project: Project
     private(set) var playhead: MediaTime = .zero
     private(set) var isPlaying = false
-    var selectedClipID: UUID?
+    var selection: EditorSelection?
     /// Timeline zoom: how many points one second occupies.
     var pixelsPerSecond: CGFloat = 60
     var errorMessage: String?
@@ -31,10 +41,19 @@ final class EditorViewModel {
 
     static let zoomRange: ClosedRange<CGFloat> = 8...400
 
+    /// The parts of the timeline that decide which tracks the player item
+    /// holds. While they are unchanged, only the drawing instructions are
+    /// swapped, which avoids a flash in the preview.
+    private struct Structure: Equatable {
+        var clips: [Clip]
+        var audioClips: [AudioClip]
+    }
+
     @ObservationIgnored private let store: ProjectStore
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var rebuildTask: Task<Void, Never>?
-    @ObservationIgnored private var trimSnapshot: Timeline?
+    @ObservationIgnored private var interactiveSnapshot: Timeline?
+    @ObservationIgnored private var builtStructure: Structure?
     @ObservationIgnored private var isSeekInFlight = false
     @ObservationIgnored private var pendingSeek: CMTime?
 
@@ -45,7 +64,7 @@ final class EditorViewModel {
         self.store = store
         player.actionAtItemEnd = .pause
         if dropped > 0 {
-            errorMessage = "\(dropped) clip(s) pointed at videos that are no longer in this project and were removed."
+            errorMessage = "\(dropped) item(s) pointed at files that are no longer in this project, or ran past the end of the video, and were removed."
             try? store.save(project)
         }
     }
@@ -56,6 +75,12 @@ final class EditorViewModel {
     var canUndo: Bool { history.canUndo }
     var canRedo: Bool { history.canRedo }
     var mediaDirectory: URL { store.mediaDirectory(for: project.id) }
+    var hasClips: Bool { !project.timeline.clips.isEmpty }
+
+    var selectedClipID: UUID? {
+        if case .clip(let id) = selection { return id }
+        return nil
+    }
 
     var selectedClip: Clip? {
         guard let id = selectedClipID else { return nil }
@@ -67,9 +92,54 @@ final class EditorViewModel {
         return project.timeline.index(ofClip: id)
     }
 
+    var selectedOverlay: Overlay? {
+        guard case .overlay(let id) = selection else { return nil }
+        return project.timeline.overlays.first { $0.id == id }
+    }
+
+    var selectedAudio: AudioClip? {
+        guard case .audio(let id) = selection else { return nil }
+        return project.timeline.audioClips.first { $0.id == id }
+    }
+
+    /// Overlays showing at the playhead, lowest row first.
+    var visibleOverlays: [Overlay] {
+        project.timeline.overlays
+            .filter { playhead >= $0.start && playhead < $0.end }
+            .sorted { $0.lane < $1.lane }
+    }
+
     func mediaURL(for clip: Clip) -> URL? {
         guard let item = project.mediaItem(for: clip) else { return nil }
         return mediaDirectory.appendingPathComponent(item.fileName)
+    }
+
+    func title(for overlay: Overlay) -> String {
+        switch overlay.content {
+        case .text(let style):
+            return style.text.isEmpty ? "Text" : style.text
+        case .image(let mediaID):
+            return project.mediaItem(id: mediaID)?.originalName ?? "Photo"
+        }
+    }
+
+    func title(for audio: AudioClip) -> String {
+        project.mediaItem(id: audio.mediaID)?.originalName ?? "Audio"
+    }
+
+    /// Where an overlay sits inside a preview of the given size, before rotation.
+    func overlayFrame(_ overlay: Overlay, in viewSize: CGSize) -> CGRect {
+        let reference = project.canvas.renderSize(shortSide: 720)
+        let renderSize = CGSize(width: reference.width, height: reference.height)
+        let pixels = OverlayRenderer.pixelSize(of: overlay, project: project, renderSize: renderSize)
+        let scale = viewSize.width / renderSize.width
+        let size = CGSize(width: pixels.width * scale, height: pixels.height * scale)
+        return CGRect(
+            x: CGFloat(overlay.centerX) * viewSize.width - size.width / 2,
+            y: CGFloat(overlay.centerY) * viewSize.height - size.height / 2,
+            width: size.width,
+            height: size.height
+        )
     }
 
     // MARK: Lifecycle
@@ -91,6 +161,7 @@ final class EditorViewModel {
 
     /// Called when the editor goes away. Safe to call more than once.
     func teardown() {
+        endInteractiveEdit()
         pause()
         rebuildTask?.cancel()
         if let observer = timeObserver {
@@ -98,6 +169,7 @@ final class EditorViewModel {
             timeObserver = nil
         }
         player.replaceCurrentItem(with: nil)
+        builtStructure = nil
         if pruneUnusedMedia() {
             persist()
         }
@@ -174,12 +246,13 @@ final class EditorViewModel {
         }
     }
 
-    /// Rebuilds what the player shows after the timeline changed.
+    /// Updates what the player shows after the timeline changed.
     private func rebuildPlayerItem() {
         rebuildTask?.cancel()
         let snapshot = project
         let directory = mediaDirectory
         let size = snapshot.canvas.renderSize(shortSide: 720)
+        let structure = Structure(clips: snapshot.timeline.clips, audioClips: snapshot.timeline.audioClips)
         rebuildTask = Task { [weak self] in
             do {
                 let built = try await CompositionBuilder.build(
@@ -189,13 +262,20 @@ final class EditorViewModel {
                     frameRate: snapshot.frameRate
                 )
                 guard !Task.isCancelled, let self else { return }
-                let item = AVPlayerItem(asset: built.asset)
-                item.videoComposition = built.videoComposition
-                item.audioMix = built.audioMix
-                self.player.replaceCurrentItem(with: item)
+                if let current = self.player.currentItem, self.builtStructure == structure {
+                    // Same clips and sound: only titles or pictures changed.
+                    current.videoComposition = built.videoComposition
+                    current.audioMix = built.audioMix
+                } else {
+                    let item = AVPlayerItem(asset: built.asset)
+                    item.videoComposition = built.videoComposition
+                    item.audioMix = built.audioMix
+                    self.player.replaceCurrentItem(with: item)
+                    self.builtStructure = structure
+                    self.isSeekInFlight = false
+                    self.pendingSeek = nil
+                }
                 self.previewError = nil
-                self.isSeekInFlight = false
-                self.pendingSeek = nil
                 self.playhead = self.playhead.clamped(.zero, self.duration)
                 self.requestSeek(self.playhead.cmTime)
             } catch is CancellationError {
@@ -203,11 +283,13 @@ final class EditorViewModel {
             } catch CompositionError.emptyTimeline {
                 guard !Task.isCancelled, let self else { return }
                 self.player.replaceCurrentItem(with: nil)
+                self.builtStructure = nil
                 self.previewError = nil
                 self.playhead = .zero
             } catch {
                 guard !Task.isCancelled, let self else { return }
                 self.player.replaceCurrentItem(with: nil)
+                self.builtStructure = nil
                 self.previewError = error.localizedDescription
             }
         }
@@ -216,9 +298,10 @@ final class EditorViewModel {
     // MARK: Editing
 
     /// Runs one edit. If it changes the timeline, the previous state goes on
-    /// the undo stack, the project is saved and the preview is rebuilt.
+    /// the undo stack, the project is saved and the preview is updated.
     @discardableResult
     private func apply(_ edit: (inout Timeline) throws -> Void) -> Bool {
+        endInteractiveEdit()
         let before = project.timeline
         var working = before
         do {
@@ -228,6 +311,7 @@ final class EditorViewModel {
             Haptics.warning()
             return false
         }
+        TimelineEditor.fitAttachments(&working)
         guard working != before else { return false }
         history.record(before)
         project.timeline = working
@@ -236,12 +320,20 @@ final class EditorViewModel {
     }
 
     private func timelineDidChange() {
-        if let id = selectedClipID, project.timeline.index(ofClip: id) == nil {
-            selectedClipID = nil
+        if let selection, !exists(selection) {
+            self.selection = nil
         }
         playhead = playhead.clamped(.zero, duration)
         persist()
         rebuildPlayerItem()
+    }
+
+    private func exists(_ selection: EditorSelection) -> Bool {
+        switch selection {
+        case .clip(let id): return project.timeline.index(ofClip: id) != nil
+        case .overlay(let id): return project.timeline.overlays.contains { $0.id == id }
+        case .audio(let id): return project.timeline.audioClips.contains { $0.id == id }
+        }
     }
 
     func splitAtPlayhead() {
@@ -251,26 +343,40 @@ final class EditorViewModel {
         let changed = apply { timeline in
             newSelection = try TimelineEditor.split(at: time, in: &timeline).second
         }
-        if changed {
-            selectedClipID = newSelection
+        if changed, let newSelection {
+            selection = .clip(newSelection)
             Haptics.tap()
         }
     }
 
     func deleteSelected() {
-        guard let id = selectedClipID else { return }
+        guard let selection else { return }
         pause()
-        if apply({ try TimelineEditor.remove(clipID: id, from: &$0) }) {
+        let changed = apply { timeline in
+            switch selection {
+            case .clip(let id): try TimelineEditor.remove(clipID: id, from: &timeline)
+            case .overlay(let id): try TimelineEditor.removeOverlay(id: id, from: &timeline)
+            case .audio(let id): try TimelineEditor.removeAudio(id: id, from: &timeline)
+            }
+        }
+        if changed {
             Haptics.tap()
         }
     }
 
     func duplicateSelected() {
-        guard let id = selectedClipID else { return }
+        guard let selection else { return }
         pause()
-        var copyID: UUID?
-        if apply({ copyID = try TimelineEditor.duplicate(clipID: id, in: &$0) }) {
-            selectedClipID = copyID
+        var copy: EditorSelection?
+        let changed = apply { timeline in
+            switch selection {
+            case .clip(let id): copy = .clip(try TimelineEditor.duplicate(clipID: id, in: &timeline))
+            case .overlay(let id): copy = .overlay(try TimelineEditor.duplicateOverlay(id: id, in: &timeline))
+            case .audio(let id): copy = .audio(try TimelineEditor.duplicateAudio(id: id, in: &timeline))
+            }
+        }
+        if changed {
+            self.selection = copy
             Haptics.tap()
         }
     }
@@ -300,7 +406,41 @@ final class EditorViewModel {
         apply { try TimelineEditor.setMuted(clipID: id, muted: muted, in: &$0) }
     }
 
+    func setAudioVolume(_ volume: Double, forAudio id: UUID) {
+        apply { try TimelineEditor.setAudioVolume(id: id, volume: volume, in: &$0) }
+    }
+
+    func setAudioMuted(_ muted: Bool, forAudio id: UUID) {
+        apply { try TimelineEditor.setAudioMuted(id: id, muted: muted, in: &$0) }
+    }
+
+    func setAudioFades(fadeIn: MediaTime, fadeOut: MediaTime, forAudio id: UUID) {
+        apply { try TimelineEditor.setAudioFades(id: id, fadeIn: fadeIn, fadeOut: fadeOut, in: &$0) }
+    }
+
+    /// Adds a title at the playhead and selects it. Returns false if it could
+    /// not be added.
+    @discardableResult
+    func addText() -> Bool {
+        pause()
+        var newID: UUID?
+        let changed = apply { timeline in
+            newID = try TimelineEditor.addOverlay(
+                .text(TextStyle(text: "Your text")),
+                at: self.playhead,
+                size: Overlay.defaultTextSize,
+                in: &timeline
+            )
+        }
+        if changed, let newID {
+            selection = .overlay(newID)
+            Haptics.tap()
+        }
+        return changed
+    }
+
     func undo() {
+        endInteractiveEdit()
         pause()
         guard let previous = history.undo(current: project.timeline) else { return }
         project.timeline = previous
@@ -309,6 +449,7 @@ final class EditorViewModel {
     }
 
     func redo() {
+        endInteractiveEdit()
         pause()
         guard let next = history.redo(current: project.timeline) else { return }
         project.timeline = next
@@ -316,113 +457,222 @@ final class EditorViewModel {
         Haptics.tap()
     }
 
-    // MARK: Trimming by dragging a clip edge
+    // MARK: Edits made by dragging
 
-    func beginTrim() {
+    /// Starts a drag. Everything until `endInteractiveEdit` is one undo step.
+    func beginInteractiveEdit() {
+        guard interactiveSnapshot == nil else { return }
         pause()
-        trimSnapshot = project.timeline
+        interactiveSnapshot = project.timeline
     }
 
-    /// `deltaSeconds` is how far the finger has moved since the drag began,
-    /// converted to time. Positive is to the right.
-    func updateTrim(clipID: UUID, edge: TrimEdge, deltaSeconds: Double) {
-        guard let snapshot = trimSnapshot else { return }
-        guard let clip = snapshot.clips.first(where: { $0.id == clipID }),
-              let item = project.mediaItem(for: clip) else { return }
+    /// Applies `edit` to the timeline as it was when the drag began, so the
+    /// caller passes the total movement so far, not the latest step.
+    private func updateInteractiveEdit(refreshPreview: Bool, _ edit: (inout Timeline, Timeline) throws -> Void) {
+        guard let snapshot = interactiveSnapshot else { return }
         var working = snapshot
-        let delta = MediaTime(seconds: deltaSeconds).snapped(toFrameRateSigned: project.frameRate)
         do {
+            try edit(&working, snapshot)
+        } catch {
+            return
+        }
+        guard working != project.timeline else { return }
+        project.timeline = working
+        if refreshPreview {
+            rebuildPlayerItem()
+        }
+    }
+
+    func endInteractiveEdit() {
+        guard let snapshot = interactiveSnapshot else { return }
+        interactiveSnapshot = nil
+        var finished = project.timeline
+        TimelineEditor.fitAttachments(&finished)
+        project.timeline = finished
+        guard finished != snapshot else { return }
+        history.record(snapshot)
+        timelineDidChange()
+        Haptics.tap()
+    }
+
+    private func dragDelta(_ seconds: Double) -> MediaTime {
+        let time = MediaTime(seconds: abs(seconds)).snapped(toFrameRate: project.frameRate)
+        return seconds < 0 ? MediaTime(ticks: -time.ticks) : time
+    }
+
+    /// Trims a main-track clip. `deltaSeconds` is how far the finger has moved
+    /// since the drag began; positive is to the right.
+    func updateTrim(clipID: UUID, edge: TrimEdge, deltaSeconds: Double) {
+        let delta = dragDelta(deltaSeconds)
+        updateInteractiveEdit(refreshPreview: false) { working, snapshot in
+            guard let clip = snapshot.clips.first(where: { $0.id == clipID }),
+                  let item = self.project.mediaItem(for: clip) else { return }
             switch edge {
             case .leading:
                 try TimelineEditor.trimLeading(clipID: clipID, by: delta, in: &working)
             case .trailing:
                 try TimelineEditor.trimTrailing(clipID: clipID, by: delta, mediaDuration: item.duration, in: &working)
             }
-        } catch {
-            return
-        }
-        if working != project.timeline {
-            project.timeline = working
         }
     }
 
-    func endTrim() {
-        guard let snapshot = trimSnapshot else { return }
-        trimSnapshot = nil
-        guard project.timeline != snapshot else { return }
-        history.record(snapshot)
-        timelineDidChange()
-        Haptics.tap()
+    /// Slides an overlay or audio clip along the timeline.
+    func updateMove(_ target: EditorSelection, deltaSeconds: Double) {
+        let delta = dragDelta(deltaSeconds)
+        updateInteractiveEdit(refreshPreview: false) { working, snapshot in
+            switch target {
+            case .overlay(let id):
+                guard let item = snapshot.overlays.first(where: { $0.id == id }) else { return }
+                try TimelineEditor.moveOverlay(id: id, toStart: item.start + delta, in: &working)
+            case .audio(let id):
+                guard let item = snapshot.audioClips.first(where: { $0.id == id }) else { return }
+                try TimelineEditor.moveAudio(id: id, toStart: item.start + delta, in: &working)
+            case .clip:
+                return
+            }
+        }
+    }
+
+    /// Drags one edge of an overlay or audio clip.
+    func updateItemTrim(_ target: EditorSelection, edge: TrimEdge, deltaSeconds: Double) {
+        let delta = dragDelta(deltaSeconds)
+        updateInteractiveEdit(refreshPreview: false) { working, snapshot in
+            switch target {
+            case .overlay(let id):
+                try TimelineEditor.trimOverlay(id: id, edge: edge, by: delta, in: &working)
+            case .audio(let id):
+                guard let clip = snapshot.audioClips.first(where: { $0.id == id }),
+                      let item = self.project.mediaItem(id: clip.mediaID) else { return }
+                try TimelineEditor.trimAudio(id: id, edge: edge, by: delta, mediaDuration: item.duration, in: &working)
+            case .clip:
+                return
+            }
+        }
+    }
+
+    /// Moves and resizes an overlay on the preview. `dx` and `dy` are
+    /// fractions of the canvas; `scale` multiplies the size it had when the
+    /// drag began.
+    func updateOverlayGeometry(id: UUID, dx: Double, dy: Double, scale: Double) {
+        updateInteractiveEdit(refreshPreview: true) { working, snapshot in
+            guard var overlay = snapshot.overlays.first(where: { $0.id == id }) else { return }
+            overlay.centerX += dx
+            overlay.centerY += dy
+            overlay.size *= scale
+            try TimelineEditor.updateOverlay(overlay, in: &working)
+        }
+    }
+
+    /// Replaces an overlay's look while its editor is open.
+    func updateOverlayDraft(_ overlay: Overlay) {
+        updateInteractiveEdit(refreshPreview: true) { working, _ in
+            try TimelineEditor.updateOverlay(overlay, in: &working)
+        }
     }
 
     // MARK: Import
 
-    func importPicked(_ items: [PhotosPickerItem]) async {
+    func importPicked(_ items: [PhotosPickerItem], kind: ImportKind) async {
         guard !items.isEmpty, !isImporting else { return }
         isImporting = true
         defer { isImporting = false }
         var imported: [MediaItem] = []
         var problems: [String] = []
+        let noun = kind == .image ? "photo" : "video"
         for (index, item) in items.enumerated() {
-            importStatus = "Adding video \(index + 1) of \(items.count)…"
+            importStatus = "Adding \(noun) \(index + 1) of \(items.count)…"
             do {
-                guard let movie = try await item.loadTransferable(type: PickedMovie.self) else {
-                    problems.append("One item could not be loaded from Photos.")
+                switch kind {
+                case .video:
+                    guard let movie = try await item.loadTransferable(type: PickedMovie.self) else {
+                        problems.append("One video could not be loaded from Photos.")
+                        continue
+                    }
+                    defer { try? FileManager.default.removeItem(at: movie.url) }
+                    imported.append(try await MediaImporter.importVideo(
+                        at: movie.url,
+                        originalName: "Video \(project.media.count + imported.count + 1)",
+                        into: mediaDirectory
+                    ))
+                case .image:
+                    guard let data = try await item.loadTransferable(type: Data.self) else {
+                        problems.append("One photo could not be loaded from Photos.")
+                        continue
+                    }
+                    let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
+                    let temporary = FileManager.default.temporaryDirectory
+                        .appendingPathComponent("picked-\(UUID().uuidString).\(ext)")
+                    try data.write(to: temporary)
+                    defer { try? FileManager.default.removeItem(at: temporary) }
+                    imported.append(try await MediaImporter.importImage(
+                        at: temporary,
+                        originalName: "Photo \(project.media.count + imported.count + 1)",
+                        into: mediaDirectory
+                    ))
+                case .audio:
                     continue
                 }
-                defer { try? FileManager.default.removeItem(at: movie.url) }
-                let media = try await MediaImporter.importVideo(
-                    at: movie.url,
-                    originalName: "Video \(project.media.count + imported.count + 1)",
-                    into: mediaDirectory
-                )
-                imported.append(media)
             } catch {
                 problems.append(error.localizedDescription)
             }
         }
-        finishImport(imported, problems: problems)
+        finishImport(imported, kind: kind, problems: problems)
     }
 
-    func importFiles(_ urls: [URL]) async {
+    func importFiles(_ urls: [URL], kind: ImportKind) async {
         guard !urls.isEmpty, !isImporting else { return }
         isImporting = true
         defer { isImporting = false }
         var imported: [MediaItem] = []
         var problems: [String] = []
         for (index, url) in urls.enumerated() {
-            importStatus = "Adding video \(index + 1) of \(urls.count)…"
+            importStatus = "Adding file \(index + 1) of \(urls.count)…"
             do {
-                let media = try await MediaImporter.importVideo(
-                    at: url,
-                    originalName: url.lastPathComponent,
-                    into: mediaDirectory
-                )
-                imported.append(media)
+                let name = url.lastPathComponent
+                switch kind {
+                case .video:
+                    imported.append(try await MediaImporter.importVideo(at: url, originalName: name, into: mediaDirectory))
+                case .image:
+                    imported.append(try await MediaImporter.importImage(at: url, originalName: name, into: mediaDirectory))
+                case .audio:
+                    imported.append(try await MediaImporter.importAudio(at: url, originalName: name, into: mediaDirectory))
+                }
             } catch {
                 problems.append(error.localizedDescription)
             }
         }
-        finishImport(imported, problems: problems)
+        finishImport(imported, kind: kind, problems: problems)
     }
 
-    private func finishImport(_ imported: [MediaItem], problems: [String]) {
+    private func finishImport(_ imported: [MediaItem], kind: ImportKind, problems: [String]) {
         if !imported.isEmpty {
             let wasEmpty = project.timeline.clips.isEmpty
             project.media.append(contentsOf: imported)
-            var lastClipID: UUID?
-            apply { timeline in
+            var newSelection: EditorSelection?
+            let at = playhead
+            let changed = apply { timeline in
                 for media in imported {
-                    let clip = TimelineEditor.makeClip(for: media)
-                    try TimelineEditor.append(clip, to: &timeline)
-                    lastClipID = clip.id
+                    switch kind {
+                    case .video:
+                        let clip = TimelineEditor.makeClip(for: media)
+                        try TimelineEditor.append(clip, to: &timeline)
+                        newSelection = .clip(clip.id)
+                    case .image:
+                        newSelection = .overlay(try TimelineEditor.addOverlay(
+                            .image(mediaID: media.id), at: at, size: Overlay.defaultImageSize, in: &timeline
+                        ))
+                    case .audio:
+                        newSelection = .audio(try TimelineEditor.addAudio(media: media, at: at, in: &timeline))
+                    }
                 }
             }
-            selectedClipID = lastClipID
-            if wasEmpty {
-                updateProjectThumbnail()
+            if changed {
+                selection = newSelection
+                if wasEmpty {
+                    updateProjectThumbnail()
+                }
+                Haptics.success()
             }
-            Haptics.success()
         }
         if !problems.isEmpty {
             errorMessage = problems.joined(separator: "\n")
@@ -440,10 +690,13 @@ final class EditorViewModel {
         }
     }
 
-    /// Deletes copies of videos that no clip uses any more. Only called when
-    /// the editor closes, because until then Undo may bring a clip back.
+    /// Deletes copies of files that nothing on the timeline uses any more.
+    /// Only called when the editor closes, because until then Undo may bring
+    /// an item back.
     private func pruneUnusedMedia() -> Bool {
-        let used = Set(project.timeline.clips.map(\.mediaID))
+        var used = Set(project.timeline.clips.map(\.mediaID))
+        used.formUnion(project.timeline.audioClips.map(\.mediaID))
+        used.formUnion(project.timeline.overlays.compactMap(\.imageMediaID))
         let unused = project.media.filter { !used.contains($0.id) }
         guard !unused.isEmpty else { return false }
         for item in unused {
@@ -470,14 +723,5 @@ final class EditorViewModel {
             try? data.write(to: destination, options: .atomic)
             store.noteThumbnailChanged()
         }
-    }
-}
-
-private extension MediaTime {
-    /// Like `snapped(toFrameRate:)` but keeps the sign, for drag distances.
-    func snapped(toFrameRateSigned fps: Int) -> MediaTime {
-        if ticks >= 0 { return snapped(toFrameRate: fps) }
-        let positive = MediaTime(ticks: -ticks).snapped(toFrameRate: fps)
-        return MediaTime(ticks: -positive.ticks)
     }
 }

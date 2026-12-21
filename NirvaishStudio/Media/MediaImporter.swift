@@ -1,12 +1,15 @@
 import AVFoundation
 import CoreTransferable
 import Foundation
+import ImageIO
 import UniformTypeIdentifiers
 
 enum MediaImportError: LocalizedError {
     case noVideoTrack(String)
     case unreadable(String, String)
     case emptyDuration(String)
+    case noAudioTrack(String)
+    case notAnImage(String)
 
     var errorDescription: String? {
         switch self {
@@ -16,6 +19,10 @@ enum MediaImportError: LocalizedError {
             return "\(name) could not be read. \(detail)"
         case .emptyDuration(let name):
             return "\(name) has no playable length."
+        case .noAudioTrack(let name):
+            return "\(name) has no sound in it."
+        case .notAnImage(let name):
+            return "\(name) is not a picture this app can read."
         }
     }
 }
@@ -49,43 +56,108 @@ struct PickedMovie: Transferable {
 }
 
 enum MediaImporter {
-    /// Copies a video into the project's Media folder and reads its properties.
-    /// The original file is never changed. If the file turns out not to be a
-    /// usable video, the copy is removed again and an error is thrown.
-    static func importVideo(at sourceURL: URL, originalName: String, into mediaDirectory: URL) async throws -> MediaItem {
+    /// Copies a file into the project's Media folder under a new name. The
+    /// original is never changed.
+    private static func copyIntoProject(
+        _ sourceURL: URL, originalName: String, defaultExtension: String, mediaDirectory: URL
+    ) throws -> (id: UUID, fileName: String, url: URL) {
         let fileManager = FileManager.default
         try fileManager.createDirectory(at: mediaDirectory, withIntermediateDirectories: true)
-
         let id = UUID()
-        let ext = sourceURL.pathExtension.isEmpty ? "mov" : sourceURL.pathExtension.lowercased()
+        let ext = sourceURL.pathExtension.isEmpty ? defaultExtension : sourceURL.pathExtension.lowercased()
         let fileName = "\(id.uuidString).\(ext)"
         let destination = mediaDirectory.appendingPathComponent(fileName)
 
         // Files picked from the Files app are only readable inside this scope.
         let scoped = sourceURL.startAccessingSecurityScopedResource()
+        defer {
+            if scoped { sourceURL.stopAccessingSecurityScopedResource() }
+        }
         do {
             try fileManager.copyItem(at: sourceURL, to: destination)
         } catch {
-            if scoped { sourceURL.stopAccessingSecurityScopedResource() }
             throw MediaImportError.unreadable(originalName, error.localizedDescription)
         }
-        if scoped { sourceURL.stopAccessingSecurityScopedResource() }
+        return (id, fileName, destination)
+    }
 
+    /// Imports a video. If the file turns out not to be a usable video, the
+    /// copy is removed again and an error is thrown.
+    static func importVideo(at sourceURL: URL, originalName: String, into mediaDirectory: URL) async throws -> MediaItem {
+        let copy = try copyIntoProject(sourceURL, originalName: originalName, defaultExtension: "mov", mediaDirectory: mediaDirectory)
         do {
-            let info = try await inspect(url: destination, displayName: originalName)
+            let info = try await inspect(url: copy.url, displayName: originalName)
             return MediaItem(
-                id: id,
-                fileName: fileName,
+                id: copy.id,
+                fileName: copy.fileName,
                 originalName: originalName,
                 duration: info.duration,
                 pixelWidth: info.pixelWidth,
                 pixelHeight: info.pixelHeight,
-                hasAudio: info.hasAudio
+                hasAudio: info.hasAudio,
+                kind: .video
             )
         } catch {
-            try? fileManager.removeItem(at: destination)
+            try? FileManager.default.removeItem(at: copy.url)
             throw error
         }
+    }
+
+    /// Imports a sound file (or the sound of a video file) for an audio row.
+    static func importAudio(at sourceURL: URL, originalName: String, into mediaDirectory: URL) async throws -> MediaItem {
+        let copy = try copyIntoProject(sourceURL, originalName: originalName, defaultExtension: "m4a", mediaDirectory: mediaDirectory)
+        do {
+            let asset = AVURLAsset(url: copy.url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+            let duration: CMTime
+            let audioTracks: [AVAssetTrack]
+            do {
+                duration = try await asset.load(.duration)
+                audioTracks = try await asset.loadTracks(withMediaType: .audio)
+            } catch {
+                throw MediaImportError.unreadable(originalName, error.localizedDescription)
+            }
+            guard !audioTracks.isEmpty else { throw MediaImportError.noAudioTrack(originalName) }
+            guard duration.isNumeric, duration.seconds > 0 else { throw MediaImportError.emptyDuration(originalName) }
+            return MediaItem(
+                id: copy.id,
+                fileName: copy.fileName,
+                originalName: originalName,
+                duration: MediaTime(duration),
+                pixelWidth: 0,
+                pixelHeight: 0,
+                hasAudio: true,
+                kind: .audio
+            )
+        } catch {
+            try? FileManager.default.removeItem(at: copy.url)
+            throw error
+        }
+    }
+
+    /// Imports a picture (JPEG, HEIC, PNG with or without transparency).
+    static func importImage(at sourceURL: URL, originalName: String, into mediaDirectory: URL) async throws -> MediaItem {
+        let copy = try copyIntoProject(sourceURL, originalName: originalName, defaultExtension: "jpg", mediaDirectory: mediaDirectory)
+        guard let source = CGImageSourceCreateWithURL(copy.url as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
+              let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue,
+              width > 0, height > 0 else {
+            try? FileManager.default.removeItem(at: copy.url)
+            throw MediaImportError.notAnImage(originalName)
+        }
+        // Orientations 5 to 8 mean the picture is stored on its side.
+        let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
+        let sideways = (5...8).contains(orientation)
+        return MediaItem(
+            id: copy.id,
+            fileName: copy.fileName,
+            originalName: originalName,
+            duration: .zero,
+            pixelWidth: sideways ? height : width,
+            pixelHeight: sideways ? width : height,
+            hasAudio: false,
+            kind: .image
+        )
     }
 
     static func inspect(url: URL, displayName: String) async throws -> MediaInfo {

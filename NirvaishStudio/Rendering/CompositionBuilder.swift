@@ -52,6 +52,24 @@ struct BuiltComposition {
 /// frame sizes, so what is exported is assembled by the same code as what was
 /// previewed.
 enum CompositionBuilder {
+    /// Fixed track ids, so a video composition built for one version of the
+    /// timeline stays valid for a player item made from another version with
+    /// the same clips.
+    static let videoTrackID: CMPersistentTrackID = 1
+    static let clipAudioTrackID: CMPersistentTrackID = 2
+    static let firstExtraAudioTrackID: CMPersistentTrackID = 3
+
+    private final class AudioLane {
+        let track: AVMutableCompositionTrack
+        let parameters: AVMutableAudioMixInputParameters
+        var end: CMTime = .zero
+
+        init(track: AVMutableCompositionTrack) {
+            self.track = track
+            self.parameters = AVMutableAudioMixInputParameters(track: track)
+        }
+    }
+
     static func build(
         project: Project,
         mediaDirectory: URL,
@@ -62,38 +80,36 @@ enum CompositionBuilder {
         guard !clips.isEmpty else { throw CompositionError.emptyTimeline }
 
         let composition = AVMutableComposition()
-        guard let videoTrack = composition.addMutableTrack(
-            withMediaType: .video,
-            preferredTrackID: kCMPersistentTrackID_Invalid
-        ) else {
+        guard let videoTrack = composition.addMutableTrack(withMediaType: .video, preferredTrackID: videoTrackID) else {
             throw CompositionError.cannotCreateTrack
         }
-        var audioTrack: AVMutableCompositionTrack?
+        var clipAudioTrack: AVMutableCompositionTrack?
 
         let targetSize = CGSize(width: renderSize.width, height: renderSize.height)
-        var instructions: [AVMutableVideoCompositionInstruction] = []
+        var segments: [(range: CMTimeRange, transform: CGAffineTransform)] = []
         var volumeChanges: [(time: CMTime, volume: Float)] = []
         var assets: [UUID: AVURLAsset] = [:]
         var cursor = CMTime.zero
 
+        func loadAsset(for item: MediaItem) throws -> AVURLAsset {
+            if let cached = assets[item.id] { return cached }
+            let url = mediaDirectory.appendingPathComponent(item.fileName)
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                throw CompositionError.missingMedia(item.originalName)
+            }
+            let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+            assets[item.id] = asset
+            return asset
+        }
+
+        // The main video track, and the sound that belongs to its clips.
         for clip in clips {
             try Task.checkCancellation()
 
             guard let item = project.mediaItem(for: clip) else {
                 throw CompositionError.missingMedia("a clip")
             }
-            let url = mediaDirectory.appendingPathComponent(item.fileName)
-            guard FileManager.default.fileExists(atPath: url.path) else {
-                throw CompositionError.missingMedia(item.originalName)
-            }
-            let asset: AVURLAsset
-            if let cached = assets[item.id] {
-                asset = cached
-            } else {
-                asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
-                assets[item.id] = asset
-            }
-
+            let asset = try loadAsset(for: item)
             guard let sourceVideo = try await asset.loadTracks(withMediaType: .video).first else {
                 throw CompositionError.noVideoTrack(item.originalName)
             }
@@ -113,34 +129,117 @@ enum CompositionBuilder {
                 let audioSourceRange = try await sourceAudio.load(.timeRange)
                 let audioRange = range.intersection(audioSourceRange)
                 if audioRange.isValid, !audioRange.isEmpty, audioRange.duration > .zero {
-                    if audioTrack == nil {
-                        audioTrack = composition.addMutableTrack(
-                            withMediaType: .audio,
-                            preferredTrackID: kCMPersistentTrackID_Invalid
-                        )
+                    if clipAudioTrack == nil {
+                        clipAudioTrack = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: clipAudioTrackID)
                     }
                     let audioStart = cursor + (audioRange.start - range.start)
-                    try audioTrack?.insertTimeRange(audioRange, of: sourceAudio, at: audioStart)
+                    try clipAudioTrack?.insertTimeRange(audioRange, of: sourceAudio, at: audioStart)
                     volumeChanges.append((audioStart, Float(clip.volume)))
                 }
             }
 
-            let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: videoTrack)
-            layer.setTransform(
-                fitTransform(naturalSize: naturalSize, preferredTransform: preferredTransform, renderSize: targetSize),
-                at: cursor
-            )
-            let instruction = AVMutableVideoCompositionInstruction()
-            instruction.timeRange = CMTimeRange(start: cursor, duration: range.duration)
-            instruction.layerInstructions = [layer]
-            instructions.append(instruction)
-
+            segments.append((
+                CMTimeRange(start: cursor, duration: range.duration),
+                fitTransform(naturalSize: naturalSize, preferredTransform: preferredTransform, renderSize: targetSize)
+            ))
             cursor = cursor + range.duration
         }
 
-        guard cursor > .zero, !instructions.isEmpty else { throw CompositionError.emptyTimeline }
+        let total = cursor
+        guard total > .zero, !segments.isEmpty else { throw CompositionError.emptyTimeline }
+
+        var mixParameters: [AVMutableAudioMixInputParameters] = []
+        if let clipAudioTrack {
+            let parameters = AVMutableAudioMixInputParameters(track: clipAudioTrack)
+            for change in volumeChanges {
+                parameters.setVolume(change.volume, at: change.time)
+            }
+            mixParameters.append(parameters)
+        }
+
+        // Music and other added sound. Clips that overlap in time go on
+        // separate composition tracks, whatever row they are shown on.
+        var lanes: [AudioLane] = []
+        for clip in project.timeline.audioClips.sorted(by: { $0.start < $1.start }) {
+            try Task.checkCancellation()
+            guard !clip.isMuted, clip.volume > 0 else { continue }
+            guard let item = project.mediaItem(id: clip.mediaID) else {
+                throw CompositionError.missingMedia("an audio clip")
+            }
+            let asset = try loadAsset(for: item)
+            guard let sourceAudio = try await asset.loadTracks(withMediaType: .audio).first else { continue }
+            let sourceRange = try await sourceAudio.load(.timeRange)
+
+            let start = clip.start.cmTime
+            guard start < total else { continue }
+            var range = CMTimeRange(start: clip.sourceStart.cmTime, duration: clip.duration.cmTime)
+                .intersection(sourceRange)
+            guard range.isValid, !range.isEmpty else { continue }
+            if start + range.duration > total {
+                range = CMTimeRange(start: range.start, duration: total - start)
+            }
+            guard range.duration > .zero else { continue }
+
+            let lane: AudioLane
+            if let free = lanes.first(where: { $0.end <= start }) {
+                lane = free
+            } else {
+                let trackID = firstExtraAudioTrackID + CMPersistentTrackID(lanes.count)
+                guard let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: trackID) else {
+                    throw CompositionError.cannotCreateTrack
+                }
+                lane = AudioLane(track: track)
+                lanes.append(lane)
+            }
+            try lane.track.insertTimeRange(range, of: sourceAudio, at: start)
+            let end = start + range.duration
+            lane.end = end
+
+            let volume = Float(clip.volume)
+            let half = CMTimeMultiplyByFloat64(range.duration, multiplier: 0.5)
+            let fadeIn = min(clip.fadeIn.cmTime, half)
+            let fadeOut = min(clip.fadeOut.cmTime, half)
+            if fadeIn > .zero {
+                lane.parameters.setVolumeRamp(
+                    fromStartVolume: 0, toEndVolume: volume,
+                    timeRange: CMTimeRange(start: start, duration: fadeIn)
+                )
+            } else {
+                lane.parameters.setVolume(volume, at: start)
+            }
+            if fadeOut > .zero {
+                lane.parameters.setVolumeRamp(
+                    fromStartVolume: volume, toEndVolume: 0,
+                    timeRange: CMTimeRange(start: end - fadeOut, duration: fadeOut)
+                )
+            }
+        }
+        mixParameters.append(contentsOf: lanes.map(\.parameters))
+
+        // Titles and pictures, lowest row first so higher rows end up on top.
+        let rendered: [RenderedOverlay] = project.timeline.overlays
+            .sorted { $0.lane < $1.lane }
+            .compactMap { overlay in
+                let start = overlay.start.cmTime
+                let end = min(overlay.end.cmTime, total)
+                guard start < end,
+                      let image = OverlayRenderer.positionedImage(
+                          for: overlay, project: project, mediaDirectory: mediaDirectory, renderSize: targetSize
+                      ) else { return nil }
+                return RenderedOverlay(image: image, start: start, end: end)
+            }
+
+        let instructions = segments.map { segment in
+            FrameInstruction(
+                timeRange: segment.range,
+                sourceTrackID: videoTrackID,
+                sourceTransform: segment.transform,
+                overlays: rendered.filter { $0.start < segment.range.end && segment.range.start < $0.end }
+            )
+        }
 
         let videoComposition = AVMutableVideoComposition()
+        videoComposition.customVideoCompositorClass = FrameCompositor.self
         videoComposition.renderSize = targetSize
         videoComposition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(max(frameRate, 1)))
         videoComposition.instructions = instructions
@@ -152,13 +251,9 @@ enum CompositionBuilder {
         videoComposition.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
 
         var audioMix: AVMutableAudioMix?
-        if let audioTrack {
-            let parameters = AVMutableAudioMixInputParameters(track: audioTrack)
-            for change in volumeChanges {
-                parameters.setVolume(change.volume, at: change.time)
-            }
+        if !mixParameters.isEmpty {
             let mix = AVMutableAudioMix()
-            mix.inputParameters = [parameters]
+            mix.inputParameters = mixParameters
             audioMix = mix
         }
 
@@ -166,7 +261,7 @@ enum CompositionBuilder {
             asset: composition,
             videoComposition: videoComposition,
             audioMix: audioMix,
-            duration: cursor
+            duration: total
         )
     }
 

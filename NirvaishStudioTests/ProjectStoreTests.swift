@@ -82,7 +82,10 @@ final class ProjectStoreTests: XCTestCase {
         let project = try store.create(name: "Future", canvas: .landscape16x9, frameRate: 30)
         let file = store.directory(for: project.id).appendingPathComponent("project.json")
         let text = try String(contentsOf: file, encoding: .utf8)
-            .replacingOccurrences(of: "\"formatVersion\" : 1", with: "\"formatVersion\" : 99")
+            .replacingOccurrences(
+                of: "\"formatVersion\" : \(Project.currentFormatVersion)",
+                with: "\"formatVersion\" : 99"
+            )
         try text.write(to: file, atomically: true, encoding: .utf8)
 
         XCTAssertThrowsError(try store.load(id: project.id)) {

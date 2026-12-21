@@ -39,8 +39,9 @@ enum ProjectStoreError: LocalizedError, Equatable {
     }
 }
 
-/// Upgrades project files saved by older versions. Format 1 is the first, so
-/// there is nothing to upgrade yet; later formats add their steps here.
+/// Upgrades project files saved by older versions. Format 2 only added
+/// optional fields, so format 1 files need no rewriting; a format that changes
+/// existing fields adds its step here.
 enum ProjectMigrator {
     static func decode(_ data: Data, decoder: JSONDecoder) throws -> Project {
         struct Header: Decodable { let formatVersion: Int }
@@ -54,7 +55,12 @@ enum ProjectMigrator {
             throw ProjectStoreError.newerFormat(header.formatVersion)
         }
         do {
-            return try decoder.decode(Project.self, from: data)
+            // Fields added by later formats have defaults, so an older file
+            // decodes as it is; it is stamped with the current format so the
+            // next save writes it in full.
+            var project = try decoder.decode(Project.self, from: data)
+            project.formatVersion = Project.currentFormatVersion
+            return project
         } catch {
             throw ProjectStoreError.unreadable(error.localizedDescription)
         }

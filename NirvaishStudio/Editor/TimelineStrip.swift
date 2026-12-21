@@ -1,9 +1,10 @@
 import SwiftUI
 import UIKit
 
-/// The scrolling row of clips. The playhead stays fixed in the middle and the
-/// clips slide underneath it: dragging scrubs, pinching zooms, tapping a clip
-/// selects it, and dragging a selected clip's edge trims it.
+/// The scrolling timeline. The playhead stays fixed in the middle and the
+/// content slides underneath it: dragging scrubs, pinching zooms, tapping an
+/// item selects it. Titles and photos sit in rows above the video; added
+/// audio sits in rows below it.
 struct TimelineStrip: View {
     let model: EditorViewModel
 
@@ -12,37 +13,97 @@ struct TimelineStrip: View {
     @State private var zoomStart: CGFloat?
 
     private let clipHeight: CGFloat = 56
+    private let laneHeight: CGFloat = 26
+    private let laneSpacing: CGFloat = 4
+
+    private var overlayLanes: Int { model.project.timeline.overlayLaneCount }
+    private var audioLanes: Int { model.project.timeline.audioLaneCount }
+
+    private var stripHeight: CGFloat {
+        32 + clipHeight + CGFloat(overlayLanes + audioLanes) * (laneHeight + laneSpacing)
+    }
 
     var body: some View {
         GeometryReader { geometry in
             let sidePadding = geometry.size.width / 2
+            let pps = model.pixelsPerSecond
+            let rowWidth = sidePadding * 2 + CGFloat(model.duration.seconds) * pps
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 0) {
-                    Color.clear.frame(width: sidePadding)
-                    ForEach(model.project.timeline.clips) { clip in
-                        ClipCell(
-                            clip: clip,
-                            mediaURL: model.mediaURL(for: clip),
-                            width: CGFloat(clip.duration.seconds) * model.pixelsPerSecond,
-                            height: clipHeight,
-                            pixelsPerSecond: model.pixelsPerSecond,
-                            isSelected: clip.id == model.selectedClipID,
-                            onTap: {
-                                model.selectedClipID = (model.selectedClipID == clip.id) ? nil : clip.id
-                            },
-                            onTrimBegan: { model.beginTrim() },
-                            onTrimChanged: { edge, deltaSeconds in
-                                model.updateTrim(clipID: clip.id, edge: edge, deltaSeconds: deltaSeconds)
-                            },
-                            onTrimEnded: { model.endTrim() }
-                        )
+                VStack(alignment: .leading, spacing: laneSpacing) {
+                    // Highest row first, because it is drawn on top in the video.
+                    ForEach((0..<overlayLanes).reversed(), id: \.self) { lane in
+                        laneRow(width: rowWidth) {
+                            ForEach(model.project.timeline.overlays.filter { $0.lane == lane }) { overlay in
+                                LaneItemCell(
+                                    title: model.title(for: overlay),
+                                    systemImage: overlay.isText ? "textformat" : "photo",
+                                    color: overlay.isText ? Theme.textItem : Theme.imageItem,
+                                    kindLabel: overlay.isText ? "Text" : "Photo",
+                                    width: CGFloat(overlay.duration.seconds) * pps,
+                                    height: laneHeight,
+                                    pixelsPerSecond: pps,
+                                    isSelected: model.selection == .overlay(overlay.id),
+                                    identifier: "editor.overlayItem",
+                                    onTap: { toggle(.overlay(overlay.id)) },
+                                    onBegan: { model.beginInteractiveEdit() },
+                                    onMove: { model.updateMove(.overlay(overlay.id), deltaSeconds: $0) },
+                                    onTrim: { model.updateItemTrim(.overlay(overlay.id), edge: $0, deltaSeconds: $1) },
+                                    onEnded: { model.endInteractiveEdit() }
+                                )
+                                .offset(x: sidePadding + CGFloat(overlay.start.seconds) * pps)
+                            }
+                        }
                     }
-                    Color.clear.frame(width: sidePadding)
+
+                    HStack(spacing: 0) {
+                        Color.clear.frame(width: sidePadding)
+                        ForEach(model.project.timeline.clips) { clip in
+                            ClipCell(
+                                clip: clip,
+                                mediaURL: model.mediaURL(for: clip),
+                                width: CGFloat(clip.duration.seconds) * pps,
+                                height: clipHeight,
+                                pixelsPerSecond: pps,
+                                isSelected: model.selection == .clip(clip.id),
+                                onTap: { toggle(.clip(clip.id)) },
+                                onTrimBegan: { model.beginInteractiveEdit() },
+                                onTrimChanged: { edge, deltaSeconds in
+                                    model.updateTrim(clipID: clip.id, edge: edge, deltaSeconds: deltaSeconds)
+                                },
+                                onTrimEnded: { model.endInteractiveEdit() }
+                            )
+                        }
+                        Color.clear.frame(width: sidePadding)
+                    }
+
+                    ForEach(0..<audioLanes, id: \.self) { lane in
+                        laneRow(width: rowWidth) {
+                            ForEach(model.project.timeline.audioClips.filter { $0.lane == lane }) { audio in
+                                LaneItemCell(
+                                    title: model.title(for: audio),
+                                    systemImage: audio.isMuted || audio.volume == 0 ? "speaker.slash.fill" : "music.note",
+                                    color: Theme.audioItem,
+                                    kindLabel: "Audio",
+                                    width: CGFloat(audio.duration.seconds) * pps,
+                                    height: laneHeight,
+                                    pixelsPerSecond: pps,
+                                    isSelected: model.selection == .audio(audio.id),
+                                    identifier: "editor.audioItem",
+                                    onTap: { toggle(.audio(audio.id)) },
+                                    onBegan: { model.beginInteractiveEdit() },
+                                    onMove: { model.updateMove(.audio(audio.id), deltaSeconds: $0) },
+                                    onTrim: { model.updateItemTrim(.audio(audio.id), edge: $0, deltaSeconds: $1) },
+                                    onEnded: { model.endInteractiveEdit() }
+                                )
+                                .offset(x: sidePadding + CGFloat(audio.start.seconds) * pps)
+                            }
+                        }
+                    }
                 }
                 .frame(height: geometry.size.height)
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    model.selectedClipID = nil
+                    model.selection = nil
                 }
             }
             .scrollPosition($position)
@@ -89,10 +150,101 @@ struct TimelineStrip: View {
                     .accessibilityHidden(true)
             }
         }
-        .frame(height: 88)
+        .frame(height: stripHeight)
         .background(Theme.panel)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("editor.timeline")
+    }
+
+    private func toggle(_ target: EditorSelection) {
+        model.selection = (model.selection == target) ? nil : target
+    }
+
+    /// One row of freely placed items, as wide as the whole timeline.
+    private func laneRow<Content: View>(width: CGFloat, @ViewBuilder content: () -> Content) -> some View {
+        ZStack(alignment: .leading) {
+            Color.clear.frame(width: width, height: laneHeight)
+            content()
+        }
+        .frame(width: width, height: laneHeight, alignment: .leading)
+    }
+}
+
+/// A title, photo or audio clip on its row. Tap to select; once selected,
+/// drag it to move it in time, or drag the handles at its ends to change
+/// when it starts and stops.
+private struct LaneItemCell: View {
+    let title: String
+    let systemImage: String
+    let color: Color
+    let kindLabel: String
+    let width: CGFloat
+    let height: CGFloat
+    let pixelsPerSecond: CGFloat
+    let isSelected: Bool
+    let identifier: String
+    let onTap: () -> Void
+    let onBegan: () -> Void
+    let onMove: (Double) -> Void
+    let onTrim: (TrimEdge, Double) -> Void
+    let onEnded: () -> Void
+
+    @State private var isDragging = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: systemImage)
+            if width > 60 {
+                Text(title)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .font(.caption2)
+        .foregroundStyle(.white)
+        .padding(.horizontal, 6)
+        .frame(width: max(width, 4), height: height, alignment: .leading)
+        .background(color, in: RoundedRectangle(cornerRadius: 5))
+        .overlay {
+            RoundedRectangle(cornerRadius: 5)
+                .strokeBorder(isSelected ? Color.white : Color.black.opacity(0.4), lineWidth: isSelected ? 2 : 1)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onTap)
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 4, coordinateSpace: .global)
+                .onChanged { value in
+                    if !isDragging {
+                        isDragging = true
+                        onBegan()
+                    }
+                    onMove(Double(value.translation.width / pixelsPerSecond))
+                }
+                .onEnded { _ in
+                    isDragging = false
+                    onEnded()
+                },
+            // Only a selected item moves; otherwise the drag scrolls the timeline.
+            including: isSelected ? .all : .subviews
+        )
+        .overlay(alignment: .leading) {
+            if isSelected {
+                TrimHandle(edge: .leading, pixelsPerSecond: pixelsPerSecond, height: height,
+                           onBegan: onBegan, onChanged: onTrim, onEnded: onEnded)
+                    .offset(x: -24)
+            }
+        }
+        .overlay(alignment: .trailing) {
+            if isSelected {
+                TrimHandle(edge: .trailing, pixelsPerSecond: pixelsPerSecond, height: height,
+                           onBegan: onBegan, onChanged: onTrim, onEnded: onEnded)
+                    .offset(x: 24)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(kindLabel): \(title)")
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier(identifier)
     }
 }
 
