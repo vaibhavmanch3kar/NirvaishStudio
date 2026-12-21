@@ -2,7 +2,7 @@
 
 A native iPhone video editor: offline, no account, no watermark. Written in Swift with SwiftUI and AVFoundation, with no third-party code.
 
-**State on 21 December 2026: Phase 1 is written but has never been compiled or run.** It was written on a Windows PC, which cannot build iOS apps. Expect compile errors on the first build. See [docs/STATUS.md](docs/STATUS.md) for what exists and what is unproven.
+**State on 21 December 2026: Phase 1 compiles and all 36 automated tests pass on a GitHub-hosted Mac, including real exports.** Nobody has yet opened the app in a simulator or on an iPhone, so the screens themselves are untested. See [docs/STATUS.md](docs/STATUS.md).
 
 ## What Phase 1 contains
 

@@ -4,10 +4,11 @@ Read `docs/STATUS.md` first. The full brief is `docs/MASTER_PROMPT.md`.
 
 ## Where things stand
 
-- Phase 1 source, tests, Xcode project and CI workflow were written on Windows on 2026-12-21. **Nothing has been compiled, run or tested.** Do not describe any feature as working until a build and the tests have actually passed.
-- No commit has been made yet. The brief asks for a git checkpoint only after validation.
+- Phase 1 was written on Windows on 2026-12-21 and pushed to the private repo `vaibhavmanch3kar/NirvaishStudio`. The GitHub Actions macOS build (Xcode 16.4) compiles it and all 36 tests pass, including real exports.
+- **The UI has never been launched or touched.** The hand-written project file and the iOS 18 scroll APIs compile, but timeline scrubbing, trim handles, pickers and layout are unverified. The next job is the simulator walkthrough in `docs/STATUS.md`, which needs a Mac.
+- The user has no Mac. From Windows, the only validation available is pushing and reading the CI result (`gh run list`, `gh run view --log-failed`). Private-repo macOS minutes are limited, so push in batches; docs-only pushes do not trigger a build.
 
-## First job on a Mac (or in CI)
+## First-build notes (kept for reference; the build now passes)
 
 1. `xcodebuild -version`, then build the `NirvaishStudio` scheme for a simulator.
 2. Fix compile errors. The riskiest spots, written from memory without a compiler:

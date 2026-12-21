@@ -6,34 +6,34 @@ Last updated 21 December 2026.
 
 | Check | Result |
 |---|---|
-| Compiles in Xcode | **Not run** (written on Windows; no Mac or CI run yet) |
-| Unit tests | **Not run** |
-| Export tests (real files written and read back) | **Not run** |
-| Simulator walkthrough | **Not run** |
+| Compiles in Xcode | **Passed** on a GitHub-hosted Mac, Xcode 16.4, 21 Dec 2026 (run 50848078095) |
+| Unit tests | **Passed**, 31 of 31, in an iPhone simulator |
+| Export tests (real files written and read back) | **Passed**, 5 of 5: 720p and 480p H.264 MP4 with the expected size and length |
+| Simulator walkthrough (someone tapping through the app) | **Not run** |
 | Physical iPhone | **Not run** |
 
-Until the first row is green, everything below is "written", not "working".
+So the editing rules, project storage, import and the export engine are proven by tests. The screens compile but nobody has seen or touched them yet: "Verified" below means an automated test passed, and every row without a test is still unproven.
 
 ## Phase 1 features
 
 | Feature | Written | Automated test written | Verified |
 |---|---|---|---|
-| Create, rename, duplicate, delete projects | Yes | Yes | No |
+| Create, rename, duplicate, delete projects | Yes | Yes | By test |
 | Search and sort projects | Yes | No | No |
-| Autosave after every edit, atomic writes | Yes | Yes (save and reload) | No |
-| Project format version check | Yes | Yes | No |
+| Autosave after every edit, atomic writes | Yes | Yes (save and reload) | By test |
+| Project format version check | Yes | Yes | By test |
 | Import video from Photos | Yes | No (needs UI) | No |
-| Import video from Files | Yes | Yes (importer) | No |
-| Reject files that are not video | Yes | Yes | No |
+| Import video from Files | Yes | Yes (importer) | By test |
+| Reject files that are not video | Yes | Yes | By test |
 | Preview playback and scrubbing | Yes | No | No |
-| Trim by dragging clip edges | Yes | Yes (rules) | No |
-| Split at playhead | Yes | Yes (rules) | No |
-| Duplicate, reorder, delete clips | Yes | Yes (rules) | No |
-| Clip volume and mute | Yes | Partly (clamping) | No |
-| Undo and redo | Yes | Yes | No |
+| Trim by dragging clip edges | Yes | Yes (rules) | By test |
+| Split at playhead | Yes | Yes (rules) | By test |
+| Duplicate, reorder, delete clips | Yes | Yes (rules) | By test |
+| Clip volume and mute | Yes | Partly (clamping) | Partly, by test |
+| Undo and redo | Yes | Yes | By test |
 | Timeline pinch zoom, thumbnails | Yes | No | No |
-| Export 480p to 4K, 24 to 60 fps, H.264/HEVC, MP4/MOV | Yes | Yes (720p and 480p H.264) | No |
-| Export progress and cancel | Yes | Progress only | No |
+| Export 480p to 4K, 24 to 60 fps, H.264/HEVC, MP4/MOV | Yes | Yes (720p and 480p H.264) | By test |
+| Export progress and cancel | Yes | Progress only | Partly, by test |
 | Save to Photos, share | Yes | No | No |
 | Portrait and landscape editor layout | Yes | No | No |
 | Light and dark theme (home), dark editor | Yes | No | No |
