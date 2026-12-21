@@ -179,7 +179,8 @@ struct OverlayEditorSheet: View {
     }
 }
 
-private struct LabeledSlider: View {
+/// A slider with its name on the left and its value on the right.
+struct LabeledSlider: View {
     let title: String
     @Binding var value: Double
     let range: ClosedRange<Double>
@@ -189,7 +190,8 @@ private struct LabeledSlider: View {
     var body: some View {
         HStack(spacing: 10) {
             Text(title)
-                .frame(width: 64, alignment: .leading)
+                .font(.subheadline)
+                .frame(width: 82, alignment: .leading)
             Slider(value: $value, in: range)
                 .accessibilityLabel(title)
                 .accessibilityValue(Text(verbatim: display))

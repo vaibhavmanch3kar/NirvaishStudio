@@ -151,8 +151,10 @@ final class ProjectStore {
     // MARK: Create, read, update, delete
 
     @discardableResult
-    func create(name: String, canvas: CanvasPreset, frameRate: Int) throws -> Project {
-        let project = Project(name: Self.cleanName(name), canvas: canvas, frameRate: frameRate)
+    func create(name: String, canvas: CanvasPreset, frameRate: Int, preset: CreatorPreset? = nil) throws -> Project {
+        var project = Project(name: Self.cleanName(name), canvas: canvas, frameRate: frameRate)
+        project.presetID = preset?.id
+        project.guide = preset?.guide
         try fileManager.createDirectory(at: mediaDirectory(for: project.id), withIntermediateDirectories: true)
         try save(project)
         return project

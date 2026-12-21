@@ -8,6 +8,8 @@ enum TimelineEditError: LocalizedError, Equatable {
     case invalidIndex
     case emptyTimeline
     case itemNotFound
+    case insideTransition
+    case noClipBefore
 
     var errorDescription: String? {
         switch self {
@@ -18,6 +20,8 @@ enum TimelineEditError: LocalizedError, Equatable {
         case .invalidIndex: return "The clip cannot be moved there."
         case .emptyTimeline: return "Add a video first. Text, photos and audio sit on top of the video."
         case .itemNotFound: return "That item is no longer on the timeline."
+        case .insideTransition: return "The playhead is inside a transition. Move it clear of the transition to split."
+        case .noClipBefore: return "The first clip has nothing before it to make a transition from."
         }
     }
 }
@@ -61,6 +65,7 @@ enum TimelineEditor {
         guard let index = timeline.index(ofClip: clipID) else { throw TimelineEditError.clipNotFound }
         var copy = timeline.clips[index]
         copy.id = UUID()
+        copy.transitionIn = nil
         timeline.clips.insert(copy, at: index + 1)
         return copy.id
     }
@@ -82,28 +87,39 @@ enum TimelineEditor {
         guard offset >= minimumClipDuration, clip.duration - offset >= minimumClipDuration else {
             throw TimelineEditError.tooCloseToEdge
         }
+        // A cut inside a transition would leave a piece shorter than the
+        // transition it is part of.
+        let leadingOverlap = timeline.overlap(beforeClipAt: index)
+        let trailingOverlap = timeline.overlap(beforeClipAt: index + 1)
+        guard offset >= leadingOverlap + leadingOverlap,
+              clip.duration - offset >= trailingOverlap + trailingOverlap else {
+            throw TimelineEditError.insideTransition
+        }
         var first = clip
         first.duration = offset
         var second = clip
         second.id = UUID()
-        second.sourceStart = clip.sourceStart + offset
+        second.sourceStart = clip.sourceStart + offset.scaled(by: clip.speed)
         second.duration = clip.duration - offset
+        second.transitionIn = nil
         timeline.clips[index] = first
         timeline.clips.insert(second, at: index + 1)
         return (first.id, second.id)
     }
 
-    /// Moves the clip's start within its source. A positive `delta` trims the
-    /// beginning off; a negative one restores it. The result is clamped so the
-    /// clip never starts before the source does and never gets shorter than
-    /// `minimumClipDuration`.
+    /// Moves the clip's start within its source. A positive `delta` (in
+    /// timeline time) trims the beginning off; a negative one restores it.
+    /// The result is clamped so the clip never starts before the source does
+    /// and never gets shorter than `minimumClipDuration`.
     static func trimLeading(clipID: UUID, by delta: MediaTime, in timeline: inout Timeline) throws {
         guard let index = timeline.index(ofClip: clipID) else { throw TimelineEditError.clipNotFound }
         var clip = timeline.clips[index]
-        let latestStart = max(clip.sourceStart, clip.sourceEnd - minimumClipDuration)
-        let newStart = (clip.sourceStart + delta).clamped(.zero, latestStart)
-        let applied = newStart - clip.sourceStart
-        clip.sourceStart = newStart
+        let speed = max(clip.speed, 0.01)
+        // The earliest start reveals all the source before the clip.
+        let mostRestored = MediaTime(ticks: -clip.sourceStart.scaled(by: 1 / speed).ticks)
+        let mostTrimmed = max(.zero, clip.duration - minimumClipDuration)
+        let applied = delta.clamped(mostRestored, mostTrimmed)
+        clip.sourceStart = max(.zero, clip.sourceStart + applied.scaled(by: speed))
         clip.duration = clip.duration - applied
         timeline.clips[index] = clip
     }
@@ -114,10 +130,52 @@ enum TimelineEditor {
     static func trimTrailing(clipID: UUID, by delta: MediaTime, mediaDuration: MediaTime, in timeline: inout Timeline) throws {
         guard let index = timeline.index(ofClip: clipID) else { throw TimelineEditError.clipNotFound }
         var clip = timeline.clips[index]
+        let speed = max(clip.speed, 0.01)
         let shortest = min(minimumClipDuration, clip.duration)
-        let longest = max(shortest, mediaDuration - clip.sourceStart)
+        let longest = max(shortest, (mediaDuration - clip.sourceStart).scaled(by: 1 / speed))
         clip.duration = (clip.duration + delta).clamped(shortest, longest)
         timeline.clips[index] = clip
+    }
+
+    /// Changes how fast a clip plays. It keeps showing the same part of the
+    /// source, so its length on the timeline changes instead.
+    static func setSpeed(clipID: UUID, speed: Double, in timeline: inout Timeline) throws {
+        guard let index = timeline.index(ofClip: clipID) else { throw TimelineEditError.clipNotFound }
+        var clip = timeline.clips[index]
+        let source = clip.sourceDuration
+        var newSpeed = min(max(speed, Clip.speedRange.lowerBound), Clip.speedRange.upperBound)
+        // Never so fast that the clip drops below the shortest allowed length.
+        let fastest = source.seconds / minimumClipDuration.seconds
+        if fastest > 0 { newSpeed = min(newSpeed, max(fastest, Clip.speedRange.lowerBound)) }
+        clip.duration = max(MediaTime(ticks: 1), source.scaled(by: 1 / newSpeed))
+        clip.speed = newSpeed
+        timeline.clips[index] = clip
+    }
+
+    /// Sets or removes the transition into a clip. The first clip has nothing
+    /// before it, so it cannot have one.
+    static func setTransition(clipID: UUID, transition: ClipTransition?, in timeline: inout Timeline) throws {
+        guard let index = timeline.index(ofClip: clipID) else { throw TimelineEditError.clipNotFound }
+        guard index > 0 || transition == nil else { throw TimelineEditError.noClipBefore }
+        var cleaned = transition
+        if let transition {
+            let seconds = min(max(transition.duration.seconds, ClipTransition.durationRange.lowerBound), ClipTransition.durationRange.upperBound)
+            cleaned = ClipTransition(kind: transition.kind, duration: MediaTime(seconds: seconds))
+        }
+        timeline.clips[index].transitionIn = cleaned
+    }
+
+    /// Applies the editable look of `updated` (speed, framing, colour and
+    /// transition) to the clip with the same id. Its place in the source and
+    /// its sound are kept from the timeline.
+    static func updateClip(_ updated: Clip, in timeline: inout Timeline) throws {
+        guard let index = timeline.index(ofClip: updated.id) else { throw TimelineEditError.clipNotFound }
+        timeline.clips[index].framing = updated.framing.clamped()
+        timeline.clips[index].look = updated.look.clamped()
+        if updated.speed != timeline.clips[index].speed {
+            try setSpeed(clipID: updated.id, speed: updated.speed, in: &timeline)
+        }
+        try setTransition(clipID: updated.id, transition: index > 0 ? updated.transitionIn : nil, in: &timeline)
     }
 
     static func setVolume(clipID: UUID, volume: Double, in timeline: inout Timeline) throws {
@@ -345,9 +403,12 @@ enum TimelineEditor {
                 dropped += 1
                 continue
             }
+            clip.speed = min(max(clip.speed, Clip.speedRange.lowerBound), Clip.speedRange.upperBound)
             clip.sourceStart = clip.sourceStart.clamped(.zero, item.duration)
-            clip.duration = min(clip.duration, item.duration - clip.sourceStart)
+            clip.duration = min(clip.duration, (item.duration - clip.sourceStart).scaled(by: 1 / clip.speed))
             clip.volume = min(max(clip.volume, 0), 2)
+            clip.framing = clip.framing.clamped()
+            clip.look = clip.look.clamped()
             guard clip.duration > .zero else {
                 dropped += 1
                 continue

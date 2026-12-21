@@ -44,6 +44,11 @@ struct MediaTime: Codable, Hashable, Comparable, Sendable {
         lhs.ticks -= rhs.ticks
     }
 
+    /// This time multiplied by `factor`, rounded to the nearest tick.
+    func scaled(by factor: Double) -> MediaTime {
+        MediaTime(ticks: Int64((Double(ticks) * factor).rounded()))
+    }
+
     /// Clamps into `lower...upper`. If the bounds are inverted, `lower` wins.
     func clamped(_ lower: MediaTime, _ upper: MediaTime) -> MediaTime {
         if upper < lower { return lower }

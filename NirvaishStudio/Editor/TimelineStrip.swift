@@ -55,9 +55,10 @@ struct TimelineStrip: View {
                         }
                     }
 
-                    HStack(spacing: 0) {
-                        Color.clear.frame(width: sidePadding)
-                        ForEach(model.project.timeline.clips) { clip in
+                    // Clips are placed by their start time, because during a
+                    // transition two neighbours share the same stretch.
+                    laneRow(width: rowWidth, height: clipHeight) {
+                        ForEach(Array(model.project.timeline.clips.enumerated()), id: \.element.id) { index, clip in
                             ClipCell(
                                 clip: clip,
                                 mediaURL: model.mediaURL(for: clip),
@@ -72,8 +73,21 @@ struct TimelineStrip: View {
                                 },
                                 onTrimEnded: { model.endInteractiveEdit() }
                             )
+                            .offset(x: sidePadding + CGFloat(model.project.timeline.startTime(ofClipAt: index).seconds) * pps)
                         }
-                        Color.clear.frame(width: sidePadding)
+                        ForEach(Array(model.project.timeline.clips.enumerated()), id: \.element.id) { index, clip in
+                            let overlap = model.project.timeline.overlap(beforeClipAt: index)
+                            if overlap > .zero {
+                                let start = model.project.timeline.startTime(ofClipAt: index)
+                                Image(systemName: "arrow.left.arrow.right.square.fill")
+                                    .font(.system(size: 16))
+                                    .foregroundStyle(.white, Theme.accent)
+                                    .frame(width: 20, height: 20)
+                                    .offset(x: sidePadding + CGFloat(start.seconds + overlap.seconds / 2) * pps - 10)
+                                    .allowsHitTesting(false)
+                                    .accessibilityLabel("Transition: \(clip.transitionIn?.kind.title ?? "")")
+                            }
+                        }
                     }
 
                     ForEach(0..<audioLanes, id: \.self) { lane in
@@ -152,6 +166,8 @@ struct TimelineStrip: View {
         }
         .frame(height: stripHeight)
         .background(Theme.panel)
+        // Nothing may be edited or scrubbed while a voice-over is recorded.
+        .allowsHitTesting(!model.isRecordingVoice)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("editor.timeline")
     }
@@ -161,12 +177,15 @@ struct TimelineStrip: View {
     }
 
     /// One row of freely placed items, as wide as the whole timeline.
-    private func laneRow<Content: View>(width: CGFloat, @ViewBuilder content: () -> Content) -> some View {
-        ZStack(alignment: .leading) {
-            Color.clear.frame(width: width, height: laneHeight)
+    private func laneRow<Content: View>(
+        width: CGFloat, height: CGFloat? = nil, @ViewBuilder content: () -> Content
+    ) -> some View {
+        let rowHeight = height ?? laneHeight
+        return ZStack(alignment: .leading) {
+            Color.clear.frame(width: width, height: rowHeight)
             content()
         }
-        .frame(width: width, height: laneHeight, alignment: .leading)
+        .frame(width: width, height: rowHeight, alignment: .leading)
     }
 }
 
@@ -267,7 +286,7 @@ private struct ClipCell: View {
                 ThumbnailRow(
                     url: mediaURL,
                     sourceStart: clip.sourceStart.seconds,
-                    duration: clip.duration.seconds,
+                    duration: clip.sourceDuration.seconds,
                     width: width,
                     height: height
                 )
@@ -276,6 +295,9 @@ private struct ClipCell: View {
                 HStack(spacing: 3) {
                     if clip.isMuted || clip.volume == 0 {
                         Image(systemName: "speaker.slash.fill")
+                    }
+                    if clip.speed != 1 {
+                        Text(String(format: "%gx", (clip.speed * 100).rounded() / 100))
                     }
                     Text(clip.duration.shortLabel)
                 }

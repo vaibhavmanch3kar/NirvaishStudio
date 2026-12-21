@@ -1,13 +1,18 @@
 import SwiftUI
 
 struct NewProjectSheet: View {
-    /// Called with the name, canvas and frame rate when the user taps Create.
-    let onCreate: (String, CanvasPreset, Int) -> Void
+    /// Called with the name, canvas, frame rate and chosen preset (if any)
+    /// when the user taps Create.
+    let onCreate: (String, CanvasPreset, Int, CreatorPreset?) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var canvas: CanvasPreset = .portrait9x16
     @State private var frameRate = 30
+    /// Empty means no preset.
+    @State private var presetID = ""
+
+    private var preset: CreatorPreset? { CreatorPreset.find(presetID) }
 
     var body: some View {
         NavigationStack {
@@ -15,6 +20,20 @@ struct NewProjectSheet: View {
                 Section("Name") {
                     TextField("Untitled project", text: $name)
                         .accessibilityIdentifier("newProject.name")
+                }
+
+                Section {
+                    Picker("Start from", selection: $presetID) {
+                        Text("Blank project").tag("")
+                        ForEach(CreatorPreset.all) { preset in
+                            Text(preset.title).tag(preset.id)
+                        }
+                    }
+                    .accessibilityIdentifier("newProject.preset")
+                } header: {
+                    Text("Preset")
+                } footer: {
+                    Text(preset?.detail ?? "A preset sets the shape, frame rate, guide lines, title style and export size for a kind of video. Everything stays editable.")
                 }
 
                 Section {
@@ -55,6 +74,12 @@ struct NewProjectSheet: View {
                     .pickerStyle(.segmented)
                 }
             }
+            .onChange(of: presetID) { _, _ in
+                if let preset {
+                    canvas = preset.canvas
+                    frameRate = preset.frameRate
+                }
+            }
             .navigationTitle("New project")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -63,7 +88,7 @@ struct NewProjectSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Create") {
-                        onCreate(name, canvas, frameRate)
+                        onCreate(name, canvas, frameRate, preset)
                         dismiss()
                     }
                     .accessibilityIdentifier("newProject.create")

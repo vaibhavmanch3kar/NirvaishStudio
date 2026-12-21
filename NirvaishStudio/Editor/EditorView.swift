@@ -47,6 +47,7 @@ struct EditorView: View {
     @State private var pickedItems: [PhotosPickerItem] = []
     @State private var showExport = false
     @State private var editingOverlay: Overlay?
+    @State private var editingClip: Clip?
 
     private var hasClips: Bool { model.hasClips }
 
@@ -98,7 +99,7 @@ struct EditorView: View {
                     showExport = true
                 }
                 .fontWeight(.semibold)
-                .disabled(!hasClips)
+                .disabled(!hasClips || model.isRecordingVoice)
                 .accessibilityIdentifier("editor.export")
             }
         }
@@ -139,6 +140,9 @@ struct EditorView: View {
         .sheet(item: $editingOverlay) { overlay in
             OverlayEditorSheet(model: model, overlay: overlay)
         }
+        .sheet(item: $editingClip) { clip in
+            ClipToolsSheet(model: model, clip: clip)
+        }
         .alert("Please note", isPresented: errorBinding) {
             Button("OK", role: .cancel) { model.errorMessage = nil }
         } message: {
@@ -148,6 +152,7 @@ struct EditorView: View {
         .onDisappear { model.teardown() }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
+                model.finishVoiceOver()
                 model.pause()
                 model.saveNow()
             }
@@ -163,6 +168,9 @@ struct EditorView: View {
                 PlayerLayerView(player: model.player)
                 GeometryReader { geometry in
                     OverlayCanvas(model: model, size: geometry.size)
+                }
+                if let guide = model.project.guide, guide != .none {
+                    SafeGuideOverlay(guide: guide)
                 }
                 if let problem = model.previewError {
                     Text(problem)
@@ -207,13 +215,30 @@ struct EditorView: View {
                 .foregroundStyle(.secondary)
                 .accessibilityLabel("Position \(model.playhead.shortLabel) of \(model.duration.shortLabel)")
                 .accessibilityIdentifier("editor.timecode")
+            if model.isRecordingVoice {
+                Label("Recording", systemImage: "record.circle.fill")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.red)
+                    .accessibilityIdentifier("editor.recording")
+            }
             Spacer()
+            Menu {
+                Picker("Guide lines", selection: guideBinding) {
+                    ForEach(SafeGuide.allCases) { guide in
+                        Text(guide.title).tag(guide)
+                    }
+                }
+            } label: {
+                Image(systemName: "rectangle.dashed")
+            }
+            .accessibilityLabel("Guide lines")
+            .accessibilityIdentifier("editor.guide")
             Button {
                 model.undo()
             } label: {
                 Image(systemName: "arrow.uturn.backward")
             }
-            .disabled(!model.canUndo)
+            .disabled(!model.canUndo || model.isRecordingVoice)
             .accessibilityLabel("Undo")
             .accessibilityIdentifier("editor.undo")
             Button {
@@ -221,7 +246,7 @@ struct EditorView: View {
             } label: {
                 Image(systemName: "arrow.uturn.forward")
             }
-            .disabled(!model.canRedo)
+            .disabled(!model.canRedo || model.isRecordingVoice)
             .accessibilityLabel("Redo")
             .accessibilityIdentifier("editor.redo")
             Button {
@@ -231,7 +256,7 @@ struct EditorView: View {
                     .font(.title2)
                     .frame(width: 44, height: 44)
             }
-            .disabled(!hasClips)
+            .disabled(!hasClips || model.isRecordingVoice)
             .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
             .accessibilityIdentifier("editor.playPause")
         }
@@ -293,22 +318,36 @@ struct EditorView: View {
                 }
                 .accessibilityIdentifier("editor.tool.add")
 
-                ToolButton(title: "Text", systemImage: "textformat", identifier: "editor.tool.text", disabled: !hasClips) {
+                .disabled(busy)
+
+                ToolButton(title: "Text", systemImage: "textformat", identifier: "editor.tool.text", disabled: !hasClips || busy) {
                     addText()
                 }
-                ToolButton(title: "Split", systemImage: "scissors", identifier: "editor.tool.split", disabled: !hasClips) {
+                ToolButton(
+                    title: model.isRecordingVoice ? "Stop" : "Voice",
+                    systemImage: model.isRecordingVoice ? "stop.circle.fill" : "mic",
+                    identifier: "editor.tool.voice",
+                    disabled: !hasClips || model.isImporting
+                ) {
+                    model.toggleVoiceOver()
+                }
+                ToolButton(title: "Split", systemImage: "scissors", identifier: "editor.tool.split", disabled: !hasClips || busy) {
                     model.splitAtPlayhead()
                 }
-                ToolButton(title: "Duplicate", systemImage: "plus.square.on.square", identifier: "editor.tool.duplicate", disabled: model.selection == nil) {
+                ToolButton(title: "Adjust", systemImage: "slider.horizontal.3", identifier: "editor.tool.adjust", disabled: model.selectedClip == nil || busy) {
+                    model.pause()
+                    editingClip = model.selectedClip
+                }
+                ToolButton(title: "Duplicate", systemImage: "plus.square.on.square", identifier: "editor.tool.duplicate", disabled: model.selection == nil || busy) {
                     model.duplicateSelected()
                 }
-                ToolButton(title: "Earlier", systemImage: "arrow.left.to.line", identifier: "editor.tool.moveEarlier", disabled: !model.canMoveSelected(by: -1)) {
+                ToolButton(title: "Earlier", systemImage: "arrow.left.to.line", identifier: "editor.tool.moveEarlier", disabled: !model.canMoveSelected(by: -1) || busy) {
                     model.moveSelected(by: -1)
                 }
-                ToolButton(title: "Later", systemImage: "arrow.right.to.line", identifier: "editor.tool.moveLater", disabled: !model.canMoveSelected(by: 1)) {
+                ToolButton(title: "Later", systemImage: "arrow.right.to.line", identifier: "editor.tool.moveLater", disabled: !model.canMoveSelected(by: 1) || busy) {
                     model.moveSelected(by: 1)
                 }
-                ToolButton(title: "Delete", systemImage: "trash", identifier: "editor.tool.delete", disabled: model.selection == nil) {
+                ToolButton(title: "Delete", systemImage: "trash", identifier: "editor.tool.delete", disabled: model.selection == nil || busy) {
                     model.deleteSelected()
                 }
             }
@@ -316,6 +355,13 @@ struct EditorView: View {
         }
         .frame(height: 64)
         .background(Theme.editorBackground)
+    }
+
+    /// While a voice-over is recorded, only Stop is available.
+    private var busy: Bool { model.isRecordingVoice }
+
+    private var guideBinding: Binding<SafeGuide> {
+        Binding(get: { model.project.guide ?? .none }, set: { model.setGuide($0) })
     }
 
     private func addText() {

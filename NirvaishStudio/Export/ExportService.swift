@@ -136,6 +136,8 @@ enum ExportService {
         session.outputFileType = settings.container.fileType
         session.videoComposition = built.videoComposition
         session.audioMix = built.audioMix
+        // Keeps voices at their natural pitch when a clip's speed is changed.
+        session.audioTimePitchAlgorithm = .spectral
         session.shouldOptimizeForNetworkUse = true
 
         let progressTask = Task { @MainActor in

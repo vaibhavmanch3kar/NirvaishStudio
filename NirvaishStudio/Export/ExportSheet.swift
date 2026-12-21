@@ -88,7 +88,20 @@ struct ExportSheet: View {
     let mediaDirectory: URL
 
     @Environment(\.dismiss) private var dismiss
-    @State private var controller = ExportController()
+    @State private var controller: ExportController
+
+    init(project: Project, mediaDirectory: URL) {
+        self.project = project
+        self.mediaDirectory = mediaDirectory
+        let controller = ExportController()
+        // A project started from a preset opens with that preset's export
+        // settings; they can still be changed here.
+        if let preset = project.preset {
+            controller.settings.resolution = ExportResolution(rawValue: preset.exportResolution) ?? .p1080
+            controller.settings.frameRate = preset.exportFrameRate
+        }
+        _controller = State(initialValue: controller)
+    }
 
     var body: some View {
         NavigationStack {

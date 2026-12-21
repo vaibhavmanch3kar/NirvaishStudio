@@ -36,6 +36,8 @@ final class EditorViewModel {
     private(set) var isImporting = false
     private(set) var importStatus = ""
     private(set) var history = EditHistory()
+    /// True while a voice-over is being recorded.
+    private(set) var isRecordingVoice = false
 
     let player = AVPlayer()
 
@@ -45,8 +47,45 @@ final class EditorViewModel {
     /// holds. While they are unchanged, only the drawing instructions are
     /// swapped, which avoids a flash in the preview.
     private struct Structure: Equatable {
-        var clips: [Clip]
-        var audioClips: [AudioClip]
+        struct ClipKey: Equatable {
+            var id: UUID
+            var mediaID: UUID
+            var sourceStart: MediaTime
+            var duration: MediaTime
+            var speed: Double
+            var isAudible: Bool
+            var overlap: MediaTime
+        }
+
+        struct AudioKey: Equatable {
+            var id: UUID
+            var mediaID: UUID
+            var start: MediaTime
+            var sourceStart: MediaTime
+            var duration: MediaTime
+            var isAudible: Bool
+        }
+
+        var clips: [ClipKey]
+        var audio: [AudioKey]
+
+        init(_ timeline: Timeline) {
+            clips = timeline.clips.enumerated().map { index, clip in
+                ClipKey(
+                    id: clip.id, mediaID: clip.mediaID, sourceStart: clip.sourceStart,
+                    duration: clip.duration, speed: clip.speed,
+                    isAudible: !clip.isMuted && clip.volume > 0,
+                    overlap: timeline.overlap(beforeClipAt: index)
+                )
+            }
+            audio = timeline.audioClips.map { clip in
+                AudioKey(
+                    id: clip.id, mediaID: clip.mediaID, start: clip.start,
+                    sourceStart: clip.sourceStart, duration: clip.duration,
+                    isAudible: !clip.isMuted && clip.volume > 0
+                )
+            }
+        }
     }
 
     @ObservationIgnored private let store: ProjectStore
@@ -56,6 +95,8 @@ final class EditorViewModel {
     @ObservationIgnored private var builtStructure: Structure?
     @ObservationIgnored private var isSeekInFlight = false
     @ObservationIgnored private var pendingSeek: CMTime?
+    @ObservationIgnored private var voiceRecorder: VoiceRecorder?
+    @ObservationIgnored private var voiceStart = MediaTime.zero
 
     init(project: Project, store: ProjectStore) {
         var project = project
@@ -146,6 +187,7 @@ final class EditorViewModel {
 
     /// Called when the editor appears.
     func activate() {
+        AudioSessionMode.usePlayback()
         if timeObserver == nil {
             let interval = CMTime(value: 1, timescale: 30)
             timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
@@ -162,6 +204,7 @@ final class EditorViewModel {
     /// Called when the editor goes away. Safe to call more than once.
     func teardown() {
         endInteractiveEdit()
+        discardVoiceOver()
         pause()
         rebuildTask?.cancel()
         if let observer = timeObserver {
@@ -223,6 +266,10 @@ final class EditorViewModel {
         if isPlaying != playing {
             isPlaying = playing
         }
+        // The video reached its end, or something paused it, mid-recording.
+        if isRecordingVoice && !playing {
+            finishVoiceOver()
+        }
     }
 
     /// Frame-accurate seeking that never queues up: while one seek is running,
@@ -252,7 +299,7 @@ final class EditorViewModel {
         let snapshot = project
         let directory = mediaDirectory
         let size = snapshot.canvas.renderSize(shortSide: 720)
-        let structure = Structure(clips: snapshot.timeline.clips, audioClips: snapshot.timeline.audioClips)
+        let structure = Structure(snapshot.timeline)
         rebuildTask = Task { [weak self] in
             do {
                 let built = try await CompositionBuilder.build(
@@ -270,6 +317,8 @@ final class EditorViewModel {
                     let item = AVPlayerItem(asset: built.asset)
                     item.videoComposition = built.videoComposition
                     item.audioMix = built.audioMix
+                    // Keeps voices at their natural pitch at other speeds.
+                    item.audioTimePitchAlgorithm = .spectral
                     self.player.replaceCurrentItem(with: item)
                     self.builtStructure = structure
                     self.isSeekInFlight = false
@@ -425,8 +474,10 @@ final class EditorViewModel {
         pause()
         var newID: UUID?
         let changed = apply { timeline in
+            var style = self.project.preset?.textStyle ?? TextStyle(text: "")
+            style.text = "Your text"
             newID = try TimelineEditor.addOverlay(
-                .text(TextStyle(text: "Your text")),
+                .text(style),
                 at: self.playhead,
                 size: Overlay.defaultTextSize,
                 in: &timeline
@@ -563,6 +614,117 @@ final class EditorViewModel {
         }
     }
 
+    /// Applies a clip's speed, framing, look and transition while its editor
+    /// is open.
+    func updateClipDraft(_ clip: Clip) {
+        updateInteractiveEdit(refreshPreview: true) { working, _ in
+            try TimelineEditor.updateClip(clip, in: &working)
+        }
+    }
+
+    /// Whether the clip has a clip before it, and so can have a transition.
+    func canHaveTransition(_ clip: Clip) -> Bool {
+        (project.timeline.index(ofClip: clip.id) ?? 0) > 0
+    }
+
+    /// Shows or hides the guide lines over the preview. Not an edit to the
+    /// video, so it is not part of undo.
+    func setGuide(_ guide: SafeGuide) {
+        project.guide = guide
+        persist()
+    }
+
+    // MARK: Voice-over
+
+    func toggleVoiceOver() {
+        if isRecordingVoice {
+            finishVoiceOver()
+        } else {
+            Task { await startVoiceOver() }
+        }
+    }
+
+    /// Starts recording the microphone while the video plays silently from
+    /// the playhead, so the words can be timed to the picture.
+    private func startVoiceOver() async {
+        guard hasClips, !isRecordingVoice, !isImporting else { return }
+        endInteractiveEdit()
+        pause()
+        guard playhead < duration - MediaTime(seconds: 0.3) else {
+            errorMessage = "The playhead is at the end. Move it to where the voice-over should begin."
+            return
+        }
+        guard await VoiceRecorder.requestPermission() else {
+            errorMessage = "Nirvaish Studio is not allowed to use the microphone. Allow it in Settings, under Privacy & Security, Microphone."
+            return
+        }
+        guard !isRecordingVoice else { return }
+        let recorder = VoiceRecorder()
+        recorder.onStopped = { [weak self] in
+            self?.finishVoiceOver()
+        }
+        do {
+            try recorder.start()
+        } catch {
+            errorMessage = error.localizedDescription
+            return
+        }
+        voiceRecorder = recorder
+        voiceStart = playhead
+        isRecordingVoice = true
+        // Silent, so the speaker is not recorded along with the voice.
+        player.isMuted = true
+        player.play()
+        isPlaying = true
+        Haptics.tap()
+    }
+
+    /// Stops recording and puts the recording on an audio row where it began.
+    func finishVoiceOver() {
+        guard isRecordingVoice, let recorder = voiceRecorder else { return }
+        isRecordingVoice = false
+        voiceRecorder = nil
+        pause()
+        player.isMuted = false
+        guard let url = recorder.stop() else { return }
+        let start = voiceStart
+        isImporting = true
+        importStatus = "Adding the recording…"
+        Task {
+            defer {
+                isImporting = false
+                try? FileManager.default.removeItem(at: url)
+            }
+            do {
+                let number = project.media.filter { $0.kind == .audio }.count + 1
+                let media = try await MediaImporter.importAudio(
+                    at: url, originalName: "Voice-over \(number)", into: mediaDirectory
+                )
+                project.media.append(media)
+                var newID: UUID?
+                let changed = apply { timeline in
+                    newID = try TimelineEditor.addAudio(media: media, at: start, in: &timeline)
+                }
+                if changed, let newID {
+                    selection = .audio(newID)
+                    Haptics.success()
+                }
+            } catch {
+                errorMessage = "The recording could not be added. \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func discardVoiceOver() {
+        guard let recorder = voiceRecorder else { return }
+        isRecordingVoice = false
+        voiceRecorder = nil
+        player.isMuted = false
+        if let url = recorder.stop() {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
     /// Replaces an overlay's look while its editor is open.
     func updateOverlayDraft(_ overlay: Overlay) {
         updateInteractiveEdit(refreshPreview: true) { working, _ in
@@ -654,7 +816,15 @@ final class EditorViewModel {
                 for media in imported {
                     switch kind {
                     case .video:
-                        let clip = TimelineEditor.makeClip(for: media)
+                        var clip = TimelineEditor.makeClip(for: media)
+                        if let preset = self.project.preset {
+                            // A preset gives each new video its look and the
+                            // transition from the one before; both stay editable.
+                            clip.look = preset.look
+                            if !timeline.clips.isEmpty, let kind = preset.transition {
+                                clip.transitionIn = ClipTransition(kind: kind, duration: ClipTransition.defaultDuration)
+                            }
+                        }
                         try TimelineEditor.append(clip, to: &timeline)
                         newSelection = .clip(clip.id)
                     case .image:

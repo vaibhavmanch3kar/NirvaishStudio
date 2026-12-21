@@ -86,9 +86,9 @@ struct ProjectListView: View {
                 }
         }
         .sheet(isPresented: $showNewProject) {
-            NewProjectSheet { name, canvas, frameRate in
+            NewProjectSheet { name, canvas, frameRate, preset in
                 do {
-                    let project = try store.create(name: name, canvas: canvas, frameRate: frameRate)
+                    let project = try store.create(name: name, canvas: canvas, frameRate: frameRate, preset: preset)
                     path = [project.id]
                 } catch {
                     errorMessage = error.localizedDescription

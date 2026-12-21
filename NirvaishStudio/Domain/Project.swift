@@ -122,19 +122,51 @@ struct MediaItem: Codable, Equatable, Identifiable, Sendable {
 }
 
 /// A trimmed piece of a video placed on the main track. Non-destructive: it
-/// only stores which part of the source to show.
+/// only stores which part of the source to show and how.
 struct Clip: Codable, Equatable, Identifiable, Sendable {
     var id: UUID = UUID()
     var mediaID: UUID
     /// Where in the source this clip begins.
     var sourceStart: MediaTime
-    /// How long the clip plays.
+    /// How long the clip plays on the timeline, after its speed is applied.
     var duration: MediaTime
     /// 0 is silent, 1 is the original level, 2 is double.
     var volume: Double = 1
     var isMuted: Bool = false
+    /// 1 is normal, 0.5 is half speed (slow motion), 2 is double speed.
+    var speed: Double = 1
+    var framing = ClipFraming()
+    var look = ClipLook()
+    /// How this clip takes over from the one before it. Ignored on the
+    /// first clip.
+    var transitionIn: ClipTransition?
 
-    var sourceEnd: MediaTime { sourceStart + duration }
+    static let speedRange: ClosedRange<Double> = 0.25...4
+
+    enum CodingKeys: String, CodingKey {
+        case id, mediaID, sourceStart, duration, volume, isMuted, speed, framing, look, transitionIn
+    }
+
+    /// How much of the source the clip uses.
+    var sourceDuration: MediaTime { duration.scaled(by: speed) }
+    var sourceEnd: MediaTime { sourceStart + sourceDuration }
+}
+
+extension Clip {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        mediaID = try container.decode(UUID.self, forKey: .mediaID)
+        sourceStart = try container.decode(MediaTime.self, forKey: .sourceStart)
+        duration = try container.decode(MediaTime.self, forKey: .duration)
+        volume = try container.decodeIfPresent(Double.self, forKey: .volume) ?? 1
+        isMuted = try container.decodeIfPresent(Bool.self, forKey: .isMuted) ?? false
+        // Added in format 3.
+        speed = try container.decodeIfPresent(Double.self, forKey: .speed) ?? 1
+        framing = try container.decodeIfPresent(ClipFraming.self, forKey: .framing) ?? ClipFraming()
+        look = try container.decodeIfPresent(ClipLook.self, forKey: .look) ?? ClipLook()
+        transitionIn = try container.decodeIfPresent(ClipTransition.self, forKey: .transitionIn)
+    }
 }
 
 enum TrackKind: String, Codable, Sendable {
@@ -284,14 +316,38 @@ struct Timeline: Codable, Equatable, Sendable {
         }
     }
 
+    /// How long the clip at `index` plays together with the clip before it:
+    /// the length of its transition, never more than half of either clip, so
+    /// two transitions cannot run into each other.
+    func overlap(beforeClipAt index: Int) -> MediaTime {
+        let clips = self.clips
+        guard index > 0, index < clips.count, let transition = clips[index].transitionIn else { return .zero }
+        let halfPrevious = MediaTime(ticks: clips[index - 1].duration.ticks / 2)
+        let halfCurrent = MediaTime(ticks: clips[index].duration.ticks / 2)
+        return max(.zero, min(transition.duration, min(halfPrevious, halfCurrent)))
+    }
+
     /// The length of the project. The main video track decides it; overlays
-    /// and audio never extend it.
+    /// and audio never extend it. Transitions shorten it, because two clips
+    /// play at once while one lasts.
     var duration: MediaTime {
-        clips.reduce(MediaTime.zero) { $0 + $1.duration }
+        let clips = self.clips
+        var total = MediaTime.zero
+        for index in clips.indices {
+            total += clips[index].duration - overlap(beforeClipAt: index)
+        }
+        return total
     }
 
     func startTime(ofClipAt index: Int) -> MediaTime {
-        clips.prefix(max(index, 0)).reduce(MediaTime.zero) { $0 + $1.duration }
+        let clips = self.clips
+        var start = MediaTime.zero
+        for current in clips.indices {
+            start -= overlap(beforeClipAt: current)
+            if current >= index { break }
+            start += clips[current].duration
+        }
+        return start
     }
 
     func index(ofClip id: UUID) -> Int? {
@@ -299,14 +355,18 @@ struct Timeline: Codable, Equatable, Sendable {
     }
 
     /// Index of the clip playing at `time` (start inclusive, end exclusive).
+    /// During a transition this is the incoming clip.
     func clipIndex(containing time: MediaTime) -> Int? {
+        let clips = self.clips
+        var found: Int?
         var start = MediaTime.zero
         for (index, clip) in clips.enumerated() {
+            start -= overlap(beforeClipAt: index)
             let end = start + clip.duration
-            if time >= start && time < end { return index }
+            if time >= start && time < end { found = index }
             start = end
         }
-        return nil
+        return found
     }
 
     var overlayLaneCount: Int {
@@ -321,7 +381,8 @@ struct Timeline: Codable, Equatable, Sendable {
 struct Project: Codable, Equatable, Identifiable, Sendable {
     /// Bump when the saved format changes, and add a step to `ProjectMigrator`.
     /// 1: one video track. 2: adds overlays, audio clips and media kinds.
-    static let currentFormatVersion = 2
+    /// 3: adds clip speed, framing, looks, transitions, presets and guides.
+    static let currentFormatVersion = 3
 
     var formatVersion: Int = Project.currentFormatVersion
     var id: UUID = UUID()
@@ -332,6 +393,12 @@ struct Project: Codable, Equatable, Identifiable, Sendable {
     var frameRate: Int
     var media: [MediaItem] = []
     var timeline: Timeline = Timeline()
+    /// The creator preset the project was started from, if any.
+    var presetID: String?
+    /// Guide lines drawn over the preview. Never exported.
+    var guide: SafeGuide?
+
+    var preset: CreatorPreset? { CreatorPreset.find(presetID) }
 
     func mediaItem(for clip: Clip) -> MediaItem? {
         mediaItem(id: clip.mediaID)

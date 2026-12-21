@@ -11,9 +11,18 @@ struct RenderedOverlay {
     let end: CMTime
 }
 
-/// Tells the compositor how to draw one stretch of the timeline: which video
-/// track supplies the picture, how to fit it into the frame, and which
-/// overlays may appear during it.
+/// One video picture in a frame: which track supplies it, how it is placed
+/// and how it is coloured.
+struct FrameLayer {
+    let trackID: CMPersistentTrackID
+    /// Places the source in the frame, in AVFoundation's top-left coordinates.
+    let transform: CGAffineTransform
+    let look: ClipLook
+}
+
+/// Tells the compositor how to draw one stretch of the timeline: the video
+/// layer (or, during a transition, the outgoing and incoming layers) and the
+/// overlays that may appear during it.
 final class FrameInstruction: NSObject, AVVideoCompositionInstructionProtocol {
     let timeRange: CMTimeRange
     let enablePostProcessing = false
@@ -21,22 +30,22 @@ final class FrameInstruction: NSObject, AVVideoCompositionInstructionProtocol {
     let requiredSourceTrackIDs: [NSValue]?
     let passthroughTrackID = kCMPersistentTrackID_Invalid
 
-    let sourceTrackID: CMPersistentTrackID
-    /// Fits the source into the frame, in AVFoundation's top-left coordinates.
-    let sourceTransform: CGAffineTransform
+    /// One layer normally; two (outgoing, then incoming) during a transition.
+    let layers: [FrameLayer]
+    let transition: TransitionKind?
     let overlays: [RenderedOverlay]
 
     init(
         timeRange: CMTimeRange,
-        sourceTrackID: CMPersistentTrackID,
-        sourceTransform: CGAffineTransform,
+        layers: [FrameLayer],
+        transition: TransitionKind?,
         overlays: [RenderedOverlay]
     ) {
         self.timeRange = timeRange
-        self.sourceTrackID = sourceTrackID
-        self.sourceTransform = sourceTransform
+        self.layers = layers
+        self.transition = transition
         self.overlays = overlays
-        self.requiredSourceTrackIDs = [NSNumber(value: sourceTrackID)]
+        self.requiredSourceTrackIDs = layers.map { NSNumber(value: $0.trackID) }
         super.init()
     }
 }
@@ -46,9 +55,53 @@ enum FrameCompositorError: Error {
     case noOutputBuffer
 }
 
+/// Colour looks and adjustments, applied to a clip's picture before it is
+/// placed in the frame.
+enum LookRenderer {
+    static func apply(_ look: ClipLook, to image: CIImage) -> CIImage {
+        guard !look.isDefault else { return image }
+        let extent = image.extent
+        var result = image
+        if let name = look.filter.coreImageName {
+            result = look.filter == .sepia
+                ? result.applyingFilter(name, parameters: [kCIInputIntensityKey: 0.8])
+                : result.applyingFilter(name)
+        }
+        if look.exposure != 0 {
+            result = result.applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: look.exposure])
+        }
+        if look.brightness != 0 || look.contrast != 1 || look.saturation != 1 {
+            result = result.applyingFilter("CIColorControls", parameters: [
+                kCIInputBrightnessKey: look.brightness,
+                kCIInputContrastKey: look.contrast,
+                kCIInputSaturationKey: look.saturation,
+            ])
+        }
+        if look.temperature != 0 {
+            // Warmer lifts red and lowers blue; cooler does the opposite.
+            let shift = CGFloat(look.temperature) * 0.2
+            result = result.applyingFilter("CIColorMatrix", parameters: [
+                "inputRVector": CIVector(x: 1 + shift, y: 0, z: 0, w: 0),
+                "inputBVector": CIVector(x: 0, y: 0, z: 1 - shift, w: 0),
+            ])
+        }
+        if look.sharpness > 0 {
+            result = result.applyingFilter("CISharpenLuminance", parameters: [kCIInputSharpnessKey: look.sharpness * 1.5])
+        }
+        if look.vignette > 0 {
+            result = result.applyingFilter("CIVignette", parameters: [
+                kCIInputIntensityKey: look.vignette * 2,
+                kCIInputRadiusKey: 1.5,
+            ])
+        }
+        return result.cropped(to: extent)
+    }
+}
+
 /// Draws every frame of the preview and of the export: black background, the
-/// video fitted into the canvas, then titles and pictures on top. Because one
-/// class draws both, what is exported is what was previewed.
+/// video placed in the canvas with its look, transitions between clips, then
+/// titles and pictures on top. Because one class draws both, what is exported
+/// is what was previewed.
 final class FrameCompositor: NSObject, AVVideoCompositing {
     private let renderQueue = DispatchQueue(label: "com.nirvaish.studio.compositor")
     private let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
@@ -83,19 +136,33 @@ final class FrameCompositor: NSObject, AVVideoCompositing {
             }
             let size = request.renderContext.size
             let frame = CGRect(origin: .zero, size: size)
-            var image = CIImage(color: .black).cropped(to: frame)
+            let time = request.compositionTime
 
-            if let source = request.sourceFrame(byTrackID: instruction.sourceTrackID) {
-                let sourceImage = CIImage(cvPixelBuffer: source)
+            func picture(_ layer: FrameLayer) -> CIImage {
+                let background = CIImage(color: .black).cropped(to: frame)
+                guard let buffer = request.sourceFrame(byTrackID: layer.trackID) else { return background }
+                let source = LookRenderer.apply(layer.look, to: CIImage(cvPixelBuffer: buffer))
                 let transform = Self.coreImageTransform(
-                    instruction.sourceTransform,
-                    sourceHeight: sourceImage.extent.height,
-                    renderHeight: size.height
+                    layer.transform, sourceHeight: source.extent.height, renderHeight: size.height
                 )
-                image = sourceImage.transformed(by: transform).composited(over: image)
+                return source.transformed(by: transform).cropped(to: frame).composited(over: background)
             }
 
-            let time = request.compositionTime
+            var image: CIImage
+            if let kind = instruction.transition, instruction.layers.count >= 2 {
+                let length = instruction.timeRange.duration.seconds
+                let elapsed = (time - instruction.timeRange.start).seconds
+                let progress = length > 0 ? min(max(elapsed / length, 0), 1) : 1
+                image = Self.blend(
+                    kind, from: picture(instruction.layers[0]), to: picture(instruction.layers[1]),
+                    progress: CGFloat(progress), frame: frame
+                )
+            } else if let layer = instruction.layers.first {
+                image = picture(layer)
+            } else {
+                image = CIImage(color: .black).cropped(to: frame)
+            }
+
             for overlay in instruction.overlays where time >= overlay.start && time < overlay.end {
                 image = overlay.image.composited(over: image)
             }
@@ -109,6 +176,49 @@ final class FrameCompositor: NSObject, AVVideoCompositing {
 
     func cancelAllPendingVideoCompositionRequests() {
         // Requests are short and finish on their own.
+    }
+
+    /// One frame of a transition. `progress` runs from 0 (only the outgoing
+    /// picture) to 1 (only the incoming one).
+    static func blend(
+        _ kind: TransitionKind, from outgoing: CIImage, to incoming: CIImage, progress: CGFloat, frame: CGRect
+    ) -> CIImage {
+        func dissolve(_ first: CIImage, _ second: CIImage, _ amount: CGFloat) -> CIImage {
+            first.applyingFilter("CIDissolveTransition", parameters: [
+                kCIInputTargetImageKey: second,
+                kCIInputTimeKey: min(max(amount, 0), 1),
+            ]).cropped(to: frame)
+        }
+        func through(_ color: CIColor) -> CIImage {
+            let flat = CIImage(color: color).cropped(to: frame)
+            return progress < 0.5
+                ? dissolve(outgoing, flat, progress * 2)
+                : dissolve(flat, incoming, progress * 2 - 1)
+        }
+        switch kind {
+        case .crossfade:
+            return dissolve(outgoing, incoming, progress)
+        case .fadeBlack:
+            return through(.black)
+        case .fadeWhite:
+            return through(.white)
+        case .slide:
+            // The incoming picture pushes the outgoing one off to the left.
+            let out = outgoing.transformed(by: CGAffineTransform(translationX: -progress * frame.width, y: 0))
+            let entering = incoming.transformed(by: CGAffineTransform(translationX: (1 - progress) * frame.width, y: 0))
+            return entering.composited(over: out).cropped(to: frame)
+        case .wipe:
+            // The incoming picture is revealed from the left edge.
+            let revealed = CGRect(x: frame.minX, y: frame.minY, width: frame.width * progress, height: frame.height)
+            return incoming.cropped(to: revealed).composited(over: outgoing).cropped(to: frame)
+        case .zoom:
+            // The outgoing picture grows as it dissolves.
+            let scale = 1 + progress * 0.6
+            let grow = CGAffineTransform(translationX: -frame.midX, y: -frame.midY)
+                .concatenating(CGAffineTransform(scaleX: scale, y: scale))
+                .concatenating(CGAffineTransform(translationX: frame.midX, y: frame.midY))
+            return dissolve(outgoing.transformed(by: grow).cropped(to: frame), incoming, progress)
+        }
     }
 
     /// AVFoundation places video with the origin at the top-left; Core Image
