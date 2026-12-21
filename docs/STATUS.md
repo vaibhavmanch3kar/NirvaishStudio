@@ -1,10 +1,10 @@
 # Status
 
-Last updated 21 December 2026.
+Last updated 22 December 2026.
 
 ## Validation so far
 
-Every build and test below ran on a GitHub-hosted Mac (Xcode 16.4) in an iPhone simulator. Nothing has run on a physical iPhone, and nobody has opened the app and used it.
+Every build and test below ran on a GitHub-hosted Mac (Xcode 16.4) in iPhone simulators. **Nothing has run on a physical iPhone, and no person has used the app.** Since Phase 5 the app is launched and driven by automated UI tests, and I have looked at the screenshots they take.
 
 | Phase | Commit | Run | Result |
 |---|---|---|---|
@@ -12,18 +12,24 @@ Every build and test below ran on a GitHub-hosted Mac (Xcode 16.4) in an iPhone 
 | 2 | e4e527f | 50853059012 | Compiled; 62 of 62 tests passed |
 | 3 | 72adf7c | 50855824224 | Compiled; 92 of 92 tests passed |
 | 4 | 3a57e89 | 50859270882 | Compiled; 124 of 124 tests passed |
+| 5 | bc5f3d5 | 50882362261 | Compiled; 133 of 133 unit tests and 14 of 14 UI tests passed; layout tests passed on a small and a large iPhone; unsigned Release build for a real iPhone compiled |
+
+Phase 5 took five pushes: one compile error, one run GitHub never gave a Mac to, then two rounds of fixes to faults the first screenshots and the accessibility audit showed. Details are in `docs/TEST_RESULTS.md`.
 
 | Check | Result |
 |---|---|
-| Compiles in Xcode | See the table above |
-| Unit tests of the editing rules | See the table above |
-| Export tests (real files written, pixels and sound read back) | See the table above |
-| Simulator walkthrough (someone tapping through the app) | **Not run** |
-| Physical iPhone | **Not run** |
+| Compiles in Xcode, Debug and Release | Yes |
+| Unit tests of the editing rules | Passed |
+| Export tests (real files written, pixels and sound read back) | Passed |
+| UI tests driving the app in a simulator | Passed, on iPhone Air; layout on iPhone SE (3rd generation) and iPhone 17 Pro Max |
+| A person tapping through the app | **Not done** |
+| Physical iPhone | **Not done** |
 
 What the tests prove: the editing rules, project storage and format upgrades, import, and the renderer. Export tests write real video files and read pixels and sound back, so placement, colour, transitions, speed, overlays, green screen, animation and the audio mix are checked on the finished file.
 
-What they do not prove: anything about the screens. They compile, but layout, gestures, pickers, sheets, scrubbing and the recording flow have never been seen or touched. "By test" below means an automated test passed; every other row is unproven.
+What the UI tests add: the app launches; projects can be created, renamed, duplicated and deleted; scrubbing, split, trim by dragging, undo, redo, delete, duplicate, playback, adding and animating a title, clip speed, audio controls, voice-over recording, the microphone-refused message, export, cancelling an export, and edits surviving the app being closed all work in a simulator.
+
+What nothing proves yet: the Photos and Files pickers (the tests use a generated demo project instead), pinch and two-finger gestures, dragging a title on the preview, the green-screen, slow-move, transition and filter controls, the Sound menu (separate sound, cut silences, captions), reordering clips, and anything about how it feels to a person. "By test" below means an automated test passed.
 
 ## Features
 
@@ -91,10 +97,12 @@ What they do not prove: anything about the screens. They compile, but layout, ge
 2. Voice-over: permission prompt, recording while the video plays silently, a phone call or Bluetooth headset arriving mid-recording.
 3. Captions: which languages the iPhone lists (Marathi and Hindi are offered only if that iPhone reports it can recognise them without a server, which I have not been able to check), and how accurate the result is.
 4. Green screen on real footage. The tests use a flat pure green; real backdrops have shadows and spill, and the single Strength slider may not be enough.
-5. Playback smoothness with looks, transitions, animation and green screen switched on. No performance has been measured anywhere.
+5. Playback smoothness with looks, transitions, animation and green screen switched on. Only simulator timings exist (`docs/TEST_RESULTS.md`); they say little about a phone.
 6. Everything in section 21 of the brief: 4K and HEVC, heat, battery, long exports, memory, storage pressure, real Photos and Files libraries.
 
-## Simulator walkthrough to do
+## Walkthrough still to do by hand
+
+The UI tests cover part of this in a simulator. It still needs a person, ideally on a real iPhone: use `docs/IPHONE_TEST_CHECKLIST.md`.
 
 1. Create a 9:16 project from the Reels preset. Add two videos from Photos.
 2. Play, pause, scrub. The picture should follow the finger.
@@ -123,7 +131,9 @@ What they do not prove: anything about the screens. They compile, but layout, ge
 - HDR footage is exported as SDR.
 - iOS may pause an export if the app is sent to the background.
 - The interface is English only. Marathi and Hindi are supported in titles, not in the app's own labels.
-- No app icon yet.
+- The app icon is a simple one I drew; it is a starting point, not a designed icon.
+- At the largest text size some labels are cut short (for example "Blank project" on the New project screen) and the tool labels crowd each other.
+- The tool row scrolls sideways; on a small iPhone the tools past Delete are off screen until it is scrolled.
 - The safe-area guide margins are my own cautious figures, not figures published by Instagram, YouTube or WhatsApp.
 
 ## GPU work: what was and was not done

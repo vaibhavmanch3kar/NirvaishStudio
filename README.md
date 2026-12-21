@@ -2,7 +2,7 @@
 
 A native iPhone video editor: offline, no account, no watermark. Written in Swift with SwiftUI and AVFoundation, with no third-party code.
 
-**State on 21 December 2026: Phases 1 to 4 compile and all 124 automated tests pass on a GitHub-hosted Mac, including exports whose pixels and sound are read back.** Nobody has yet opened the app in a simulator or on an iPhone, so the screens themselves, voice-over recording and speech recognition are untested. See [docs/STATUS.md](docs/STATUS.md).
+**State on 22 December 2026: all five phases compile and every automated test passes on a GitHub-hosted Mac: 133 unit and export tests, and 14 UI tests that launch the app in iPhone simulators and use it.** No person has used the app and it has never run on a real iPhone. Publishing needs an Apple Developer account and a Mac. See [docs/STATUS.md](docs/STATUS.md) and [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md).
 
 ## What it contains
 

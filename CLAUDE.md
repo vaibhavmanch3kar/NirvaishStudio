@@ -4,9 +4,12 @@ Read `docs/STATUS.md` first. The full brief is `docs/MASTER_PROMPT.md`.
 
 ## Where things stand
 
-- Phases 1 to 4 of the master prompt were written on Windows on 2026-12-21 and pushed to the private repo `vaibhavmanch3kar/NirvaishStudio`. The GitHub Actions macOS build (Xcode 16.4) is the only compiler this project has seen. Results per phase are in `docs/STATUS.md`: all four compiled at the first attempt and the latest run passed 124 of 124 tests.
-- **The UI has never been launched or touched.** Everything on screen, the voice-over recorder and speech recognition are unverified. The next job is the simulator walkthrough in `docs/STATUS.md`, which needs a Mac.
-- Phase 5 of the master prompt (regression, accessibility, performance, App Store preparation) has not been started. Most of it needs a Mac or an iPhone.
+- All five phases of the master prompt were written on Windows (2026-12-21 and 22) and pushed to the private repo `vaibhavmanch3kar/NirvaishStudio`. The GitHub Actions macOS build (Xcode 16.4) is the only compiler this project has seen. Latest run 50882362261 on bc5f3d5: 133 unit tests, 14 UI tests, layout tests on three iPhone sizes and an unsigned Release device build, all passing.
+- The app is launched only by UI tests in a simulator (`NirvaishStudioUITests`). They start it with `-uiTesting -uiTestSeed`, which makes a demo project from generated media (`App/UITestSupport.swift`, DEBUG only) because the system pickers cannot be automated. **No person has used the app and it has never run on a real iPhone.**
+- To see the app, push, then `gh run download <id>` and look at `test-artifacts/screenshots/{standard,small,large}`. `summary.txt` has the test counts, `PERF|` timings, `A11Y|` audit lines and `RELEASE|` checks.
+- The accessibility audit test is a report, not a gate (96 items at the last run, mostly Dynamic Type and contrast notes on dimmed or system controls). Read the list after UI changes.
+- A SwiftUI `body` with many modifiers can fail with "unable to type-check this expression in reasonable time". Split the view (see `cell` in `TimelineStrip.swift`).
+- What is left needs the user: Apple Developer account, a Mac, tests on an iPhone, the store listing. See `docs/RELEASE_CHECKLIST.md`.
 - The user has no Mac. From Windows, the only validation available is pushing and reading the CI result (`gh run list`, `gh run view <id> --log`). Private-repo macOS minutes are limited and runners can sit queued for a long time, so push in batches; docs-only pushes do not trigger a build.
 
 ## How the code is organised
