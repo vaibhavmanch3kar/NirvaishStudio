@@ -1,0 +1,56 @@
+name: Build and test
+
+# Builds the app and runs every test on a GitHub-hosted Mac, in an iPhone
+# simulator. This is how the project gets compiled without owning a Mac.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Pick an available iPhone simulator
+        id: sim
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          data = json.load(sys.stdin)['devices']
+          for runtime in sorted(data, reverse=True):
+              if 'iOS' not in runtime:
+                  continue
+              for device in data[runtime]:
+                  if device['name'].startswith('iPhone'):
+                      print(device['udid'])
+                      sys.exit(0)
+          sys.exit(1)
+          ")
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          xcrun simctl list devices available | grep "$UDID"
+
+      - name: Build and test
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project NirvaishStudio.xcodeproj \
+            -scheme NirvaishStudio \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -resultBundlePath test-artifacts/NirvaishStudio.xcresult \
+            CODE_SIGNING_ALLOWED=NO | tee test-artifacts-build.log
+
+      - name: Keep the logs and test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-artifacts
+          path: |
+            test-artifacts
+            test-artifacts-build.log

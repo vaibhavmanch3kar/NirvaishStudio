@@ -1,0 +1,221 @@
+import Foundation
+import Observation
+
+/// What the home screen needs to show a project without opening it.
+struct ProjectSummary: Identifiable, Equatable {
+    var id: UUID
+    var name: String
+    var createdAt: Date
+    var modifiedAt: Date
+    var duration: MediaTime
+    var clipCount: Int
+    var canvas: CanvasPreset
+
+    init(_ project: Project) {
+        id = project.id
+        name = project.name
+        createdAt = project.createdAt
+        modifiedAt = project.modifiedAt
+        duration = project.timeline.duration
+        clipCount = project.timeline.clips.count
+        canvas = project.canvas
+    }
+}
+
+enum ProjectStoreError: LocalizedError, Equatable {
+    case notFound
+    case newerFormat(Int)
+    case unreadable(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .notFound:
+            return "This project could not be found on the device."
+        case .newerFormat(let version):
+            return "This project was saved by a newer version of Nirvaish Studio (format \(version)). Update the app to open it."
+        case .unreadable(let detail):
+            return "This project file could not be read. \(detail)"
+        }
+    }
+}
+
+/// Upgrades project files saved by older versions. Format 1 is the first, so
+/// there is nothing to upgrade yet; later formats add their steps here.
+enum ProjectMigrator {
+    static func decode(_ data: Data, decoder: JSONDecoder) throws -> Project {
+        struct Header: Decodable { let formatVersion: Int }
+        let header: Header
+        do {
+            header = try decoder.decode(Header.self, from: data)
+        } catch {
+            throw ProjectStoreError.unreadable(error.localizedDescription)
+        }
+        guard header.formatVersion <= Project.currentFormatVersion else {
+            throw ProjectStoreError.newerFormat(header.formatVersion)
+        }
+        do {
+            return try decoder.decode(Project.self, from: data)
+        } catch {
+            throw ProjectStoreError.unreadable(error.localizedDescription)
+        }
+    }
+}
+
+/// Projects live on the device only, one folder each:
+///
+///     Projects/<project id>/project.json   editing state (small, saved after every edit)
+///     Projects/<project id>/Media/         copies of imported files, never modified
+///     Projects/<project id>/thumbnail.jpg  home screen picture
+///
+/// Rendered exports go to the temporary directory, never into the project.
+@MainActor
+@Observable
+final class ProjectStore {
+    private(set) var summaries: [ProjectSummary] = []
+    /// Folders that hold a project file the app could not read.
+    private(set) var unreadableCount = 0
+    /// Bumped when a thumbnail file changes, so cards reload it.
+    private(set) var thumbnailVersion = 0
+
+    let rootURL: URL
+
+    @ObservationIgnored private let fileManager = FileManager.default
+    @ObservationIgnored private let encoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return encoder
+    }()
+    @ObservationIgnored private let decoder: JSONDecoder = {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
+    }()
+
+    init(rootURL: URL? = nil) {
+        self.rootURL = rootURL ?? Self.defaultRootURL
+        try? fileManager.createDirectory(at: self.rootURL, withIntermediateDirectories: true)
+        refresh()
+    }
+
+    static var defaultRootURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return base.appendingPathComponent("Projects", isDirectory: true)
+    }
+
+    // MARK: Locations
+
+    func directory(for id: UUID) -> URL {
+        rootURL.appendingPathComponent(id.uuidString, isDirectory: true)
+    }
+
+    func mediaDirectory(for id: UUID) -> URL {
+        directory(for: id).appendingPathComponent("Media", isDirectory: true)
+    }
+
+    func thumbnailURL(for id: UUID) -> URL {
+        directory(for: id).appendingPathComponent("thumbnail.jpg")
+    }
+
+    private func projectFileURL(for id: UUID) -> URL {
+        directory(for: id).appendingPathComponent("project.json")
+    }
+
+    // MARK: Listing
+
+    /// Rebuilds the list from disk.
+    func refresh() {
+        var found: [ProjectSummary] = []
+        var unreadable = 0
+        let folders = (try? fileManager.contentsOfDirectory(at: rootURL, includingPropertiesForKeys: nil)) ?? []
+        for folder in folders {
+            guard let id = UUID(uuidString: folder.lastPathComponent) else { continue }
+            guard fileManager.fileExists(atPath: projectFileURL(for: id).path) else { continue }
+            if let project = try? load(id: id) {
+                found.append(ProjectSummary(project))
+            } else {
+                unreadable += 1
+            }
+        }
+        summaries = found
+        unreadableCount = unreadable
+    }
+
+    // MARK: Create, read, update, delete
+
+    @discardableResult
+    func create(name: String, canvas: CanvasPreset, frameRate: Int) throws -> Project {
+        let project = Project(name: Self.cleanName(name), canvas: canvas, frameRate: frameRate)
+        try fileManager.createDirectory(at: mediaDirectory(for: project.id), withIntermediateDirectories: true)
+        try save(project)
+        return project
+    }
+
+    func load(id: UUID) throws -> Project {
+        let url = projectFileURL(for: id)
+        guard fileManager.fileExists(atPath: url.path) else { throw ProjectStoreError.notFound }
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            throw ProjectStoreError.unreadable(error.localizedDescription)
+        }
+        return try ProjectMigrator.decode(data, decoder: decoder)
+    }
+
+    /// Writes the project file atomically, so a crash mid-save leaves the
+    /// previous version intact.
+    func save(_ project: Project) throws {
+        try fileManager.createDirectory(at: directory(for: project.id), withIntermediateDirectories: true)
+        let data = try encoder.encode(project)
+        try data.write(to: projectFileURL(for: project.id), options: .atomic)
+        let summary = ProjectSummary(project)
+        if let index = summaries.firstIndex(where: { $0.id == project.id }) {
+            summaries[index] = summary
+        } else {
+            summaries.append(summary)
+        }
+    }
+
+    func rename(id: UUID, to newName: String) throws {
+        var project = try load(id: id)
+        project.name = Self.cleanName(newName)
+        project.modifiedAt = Date()
+        try save(project)
+    }
+
+    /// Copies the whole project folder, media included, under a new id.
+    @discardableResult
+    func duplicate(id: UUID) throws -> Project {
+        var copy = try load(id: id)
+        let newID = UUID()
+        try fileManager.copyItem(at: directory(for: id), to: directory(for: newID))
+        copy.id = newID
+        copy.name = Self.cleanName(copy.name + " copy")
+        copy.createdAt = Date()
+        copy.modifiedAt = Date()
+        try save(copy)
+        thumbnailVersion += 1
+        return copy
+    }
+
+    func delete(id: UUID) throws {
+        let folder = directory(for: id)
+        if fileManager.fileExists(atPath: folder.path) {
+            try fileManager.removeItem(at: folder)
+        }
+        summaries.removeAll { $0.id == id }
+    }
+
+    func noteThumbnailChanged() {
+        thumbnailVersion += 1
+    }
+
+    // MARK: Helpers
+
+    static func cleanName(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Untitled project" : String(trimmed.prefix(80))
+    }
+}

@@ -1,0 +1,20 @@
+# Xcode
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xcresult
+test-artifacts/
+test-artifacts-build.log
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# macOS
+.DS_Store
+
+# Secrets and signing material must never be committed
+*.p12
+*.mobileprovision
+*.env
