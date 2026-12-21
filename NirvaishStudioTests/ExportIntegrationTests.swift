@@ -45,11 +45,15 @@ enum FixtureVideo {
 
         let frameCount = Int((seconds * Double(fps)).rounded())
         for frame in 0..<frameCount {
-            var waited = 0
+            // The simulator's encoder can take minutes to warm up the first
+            // time it is used on a fresh build machine.
+            let deadline = Date().addingTimeInterval(300)
             while !input.isReadyForMoreMediaData {
-                try await Task.sleep(nanoseconds: 5_000_000)
-                waited += 1
-                if waited > 2_000 { throw FixtureError(message: "Writer never became ready") }
+                try await Task.sleep(nanoseconds: 20_000_000)
+                if writer.status == .failed {
+                    throw FixtureError(message: "Writer failed: \(String(describing: writer.error))")
+                }
+                if Date() > deadline { throw FixtureError(message: "Writer never became ready") }
             }
             let buffer = try makeBuffer(width: width, height: height, red: red, green: green, blue: blue)
             let time = CMTime(value: CMTimeValue(frame), timescale: fps)
