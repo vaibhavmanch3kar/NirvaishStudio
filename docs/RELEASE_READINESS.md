@@ -1,21 +1,21 @@
 # Release readiness report
 
-22 December 2026. The release candidate is commit 7f56086 (tag `rc2-ios`), checked by run 50972904046 on GitHub's Mac. An earlier candidate, `rc1-ios` (9c1e43b, run 50962980555), also passed everything; rc2 adds the landscape workspace, three canvas shapes, cuts at the playhead and the new colours.
+22 December 2026. The release candidate is commit 31c76f3 (tag `rc3-ios`), checked by run 50983402359 on GitHub's Mac. It replaces `rc2-ios` (7f56086, run 50972904046), which passed everything but could stall when turning a clip with sound backwards; rc3 fixes that and adds title lettering. An earlier candidate, `rc1-ios` (9c1e43b, run 50962980555), also passed everything; rc2 adds the landscape workspace, three canvas shapes, cuts at the playhead and the new colours.
 
 ## Recommendation: NO-GO for release. Ready for its first real-iPhone test once it can be signed.
 
 The app compiles, and every automated test passes in simulators. It has **never run on a real iPhone and cannot be installed on one today**, because there is no Apple Developer account to sign it with. Until a person has used it on a phone, it should not be called release quality.
 
-## Numbers (run 50972904046)
+## Numbers (run 50983402359)
 
 | | |
 |---|---|
-| Test runs executed | 194 |
-| Passed | 194 |
+| Test runs executed | 198 |
+| Passed | 198 |
 | Failed | 0 |
 | Skipped or disabled | 0 |
 
-That is 170 unit, export and edge-case tests, 20 on-screen tests on the standard iPhone, and the 2 layout tests run again on a small and on a large iPhone.
+That is 174 unit, export and edge-case tests, 20 on-screen tests on the standard iPhone, and the 2 layout tests run again on a small and on a large iPhone.
 
 | Check | Result |
 |---|---|
@@ -24,7 +24,7 @@ That is 170 unit, export and edge-case tests, 20 on-screen tests on the standard
 | iPhone Air simulator (standard) | 20 of 20 on-screen tests passed |
 | iPhone SE 3rd generation (small) | 2 of 2 layout tests passed |
 | iPhone 17 Pro Max (large) | 2 of 2 layout tests passed |
-| Eleven exported sample videos, measured by macOS outside the app | Length, size and frame rate as expected for all eleven |
+| Twelve exported sample videos, measured by macOS outside the app | Length, size and frame rate as expected for all twelve |
 | Code signing | **Not done. No Apple Developer account.** |
 | Installable .ipa | **Not produced.** |
 | Physical iPhone | **Not tested.** |
@@ -49,7 +49,7 @@ That is 170 unit, export and edge-case tests, 20 on-screen tests on the standard
 | 14 | A build waited over ten minutes because GitHub had no Mac free | Infrastructure | Cancelled and restarted; not an app fault |
 | 15 | The test of the new cut menu failed on the standard iPhone: the test tool misjudges that phone's screen width and refused to tap near the edge | Test | The test now checks the button is on screen and taps it by position |
 
-| 16 | Turning a clip with sound backwards stalled for five minutes in one build out of four: the copy waited for the file writer to take picture while the writer waited for sound | App | Fixed after rc2: sound is offered whenever the writer will take it. A new test makes the copy twelve times in a row. **rc2 itself still has this fault** |
+| 16 | Turning a clip with sound backwards stalled for five minutes in one build out of four: the copy waited for the file writer to take picture while the writer waited for sound | App | Fixed in rc3: sound is offered whenever the writer will take it. A new test makes the copy twelve times in a row; it passed in the one run it has had. rc2 has this fault |
 
 Problems 6 to 12 came from a line-by-line review of the new code, not from failing tests.
 
@@ -67,4 +67,4 @@ An Apple Developer Program membership and four values added to GitHub. The steps
 - No simulator screen recordings; screenshots only.
 - No tests of import from Photos or Files through the pickers.
 - The outdated export calls (seven compiler warnings) are still in place.
-- The 91 remarks from Apple's accessibility check are listed, not fixed.
+- The 96 remarks from Apple's accessibility check are listed, not fixed.

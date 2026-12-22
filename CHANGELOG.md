@@ -4,7 +4,7 @@
 
 Written in five phases on 21 December 2026. Nothing has been published.
 
-### After release candidate 2 (22 December 2026)
+### Release candidate 3 (22 December 2026)
 - Titles: four typefaces, slanted, left/centre/right, outline, letter and line spacing.
 - Fixed: turning a clip with sound backwards could stall (seen once in four builds).
 

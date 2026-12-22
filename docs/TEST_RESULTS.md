@@ -2,18 +2,18 @@
 
 All results are from GitHub's hosted Mac (macos-15, Xcode 16.4) in iPhone simulators. None is from a real iPhone.
 
-## Latest: run 50972904046, commit 7f56086 (tag rc2-ios), 22 December 2026
+## Latest: run 50983402359, commit 31c76f3 (tag rc3-ios), 22 December 2026
 
 | Step | Device | Result |
 |---|---|---|
 | Build the app and tests (Debug) | iPhone Air simulator | Passed |
-| Unit, export, edge-case and speed tests | iPhone Air | 170 of 170 passed |
+| Unit, export, edge-case and speed tests | iPhone Air | 174 of 174 passed |
 | UI tests | iPhone Air | 20 of 20 passed |
 | Layout tests | iPhone SE (3rd generation) | 2 of 2 passed |
 | Layout tests | iPhone 17 Pro Max | 2 of 2 passed |
 | Release archive for a real iPhone, unsigned | generic iOS device | Archive succeeded |
 
-Release checks: app size 1,808 KB; privacy manifest present; no mention of the test hook in the app binary; version 1.0.0 (1); minimum iOS 18.0; three permission descriptions present.
+Release checks: app size 1,856 KB; privacy manifest present; no mention of the test hook in the app binary; version 1.0.0 (1); minimum iOS 18.0; three permission descriptions present.
 
 Sample videos, measured by macOS's own tools outside the app:
 
@@ -30,12 +30,13 @@ Sample videos, measured by macOS's own tools outside the app:
 | Video on top | 3.00 s | 1280 x 720 | 30 | none |
 | Portrait, 480p | 1.00 s | 480 x 854 | 30 | none |
 | Cinema 21:9, 480p | 1.00 s | 1120 x 480 | 30 | none |
+| Outlined title, 720p | 2.00 s | 1280 x 720 | 30 | none |
 
 What the pictures in those files show (colours in the right place at the right time) is checked by the export tests, which read pixels back; the table above is only the independent measurement of length, size and rate.
 
-Apple's accessibility check: 91 remarks across eight screens, mostly contrast of secondary text and text that stops growing. Listed in the run's summary; not fixed.
+Apple's accessibility check: 96 remarks across eight screens, mostly contrast of secondary text and text that stops growing. Listed in the run's summary; not fixed.
 
-Earlier runs of this round: 50950709309 did not compile; 50953108888 compiled with 8 unit and 1 on-screen failure (test faults, see `RELEASE_READINESS.md`); 50960379988 passed everything (164 unit, 18 on-screen); 50962980555 (rc1-ios, 9c1e43b) added the review fixes and passed everything (166 unit, 18 on-screen); 50967067392 added the workspace and had one on-screen failure (a test fault, see `RELEASE_READINESS.md`).
+Earlier runs of this round: 50950709309 did not compile; 50953108888 compiled with 8 unit and 1 on-screen failure (test faults, see `RELEASE_READINESS.md`); 50960379988 passed everything (164 unit, 18 on-screen); 50962980555 (rc1-ios, 9c1e43b) added the review fixes and passed everything (166 unit, 18 on-screen); 50967067392 added the workspace and had one on-screen failure (a test fault, see `RELEASE_READINESS.md`); 50972904046 (rc2-ios, 7f56086) passed everything (170 unit, 20 on-screen); 50976042933 added title lettering and had one unit failure, the backwards-copy stall (an app fault, since fixed); 50982361605 passed with the fix.
 
 ## Phase 5: run 50882362261, commit bc5f3d5, 22 December 2026
 

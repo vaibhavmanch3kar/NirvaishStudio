@@ -13,8 +13,11 @@
 - **A workspace for the phone on its side.** Controls in a strip at the left, the video beside a panel of tools, the timeline across the full width. The tools can be hidden and the preview can take the whole screen.
 - **All ten tools on screen in portrait** on every iPhone size, in one row or two.
 - **New colours.** Teal on midnight blue.
+- **Title lettering.** Four typefaces, slanted letters, left/centre/right, an outline, and spacing between letters and lines.
 
 ## Fixed
+
+- Turning a clip with sound backwards could stall for minutes and then fail. It was seen in one test run in four.
 
 See the table in `Release_Readiness_Report.md`.
 
