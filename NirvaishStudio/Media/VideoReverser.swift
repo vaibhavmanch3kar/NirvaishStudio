@@ -109,42 +109,48 @@ enum VideoReverser {
         }
         writer.startSession(atSourceTime: .zero)
 
+        // The file writer keeps picture and sound in step: it stops taking
+        // one while it waits for the other. So nothing here ever waits for
+        // one of them without offering the other. All the sound is already
+        // in memory, so it is handed over whenever the writer will take it.
+        var soundIndex = 0
+        var soundFinished = audioInput == nil
+
+        /// Hands over sound that starts before `time`, for as long as the
+        /// writer takes it. Never waits.
+        func offerSound(upTo time: CMTime) throws {
+            guard let audioInput, !soundFinished else { return }
+            while soundIndex < sound.count, audioInput.isReadyForMoreMediaData {
+                let buffer = sound[soundIndex]
+                guard CMSampleBufferGetPresentationTimeStamp(buffer) < time else { return }
+                guard audioInput.append(buffer) else {
+                    throw VideoReverserError.cannotWrite(writer.error?.localizedDescription ?? "The sound could not be added.")
+                }
+                soundIndex += 1
+            }
+            if soundIndex >= sound.count {
+                // Closed as soon as it is all written, so the writer stops
+                // waiting for more.
+                audioInput.markAsFinished()
+                soundFinished = true
+            }
+        }
+
+        /// Waits until `input` takes more, offering sound meanwhile.
         func waitUntilReady(_ input: AVAssetWriterInput) async throws {
-            let deadline = Date().addingTimeInterval(300)
+            let deadline = Date().addingTimeInterval(120)
             while !input.isReadyForMoreMediaData {
                 try Task.checkCancellation()
                 if writer.status == .failed || writer.status == .cancelled {
                     throw VideoReverserError.cannotWrite(writer.error?.localizedDescription ?? "Writing stopped.")
                 }
+                if input !== audioInput {
+                    try offerSound(upTo: .positiveInfinity)
+                }
                 if Date() > deadline {
                     throw VideoReverserError.cannotWrite("The device stopped accepting frames.")
                 }
-                try await Task.sleep(nanoseconds: 10_000_000)
-            }
-        }
-
-        // Sound is written alongside the picture, a piece at a time, because
-        // the file writer waits for the two to keep pace with each other.
-        var soundIndex = 0
-        var soundFinished = false
-        func writeSound(upTo time: CMTime) async throws {
-            guard let audioInput, !soundFinished else { return }
-            defer {
-                // Closed as soon as it is all written: a writer waits for
-                // every open track, and would stop taking picture otherwise.
-                if soundIndex >= sound.count {
-                    audioInput.markAsFinished()
-                    soundFinished = true
-                }
-            }
-            while soundIndex < sound.count {
-                let buffer = sound[soundIndex]
-                guard CMSampleBufferGetPresentationTimeStamp(buffer) < time else { break }
-                try await waitUntilReady(audioInput)
-                guard audioInput.append(buffer) else {
-                    throw VideoReverserError.cannotWrite(writer.error?.localizedDescription ?? "The sound could not be added.")
-                }
-                soundIndex += 1
+                try await Task.sleep(nanoseconds: 5_000_000)
             }
         }
 
@@ -199,20 +205,23 @@ enum VideoReverser {
                         throw VideoReverserError.cannotWrite(writer.error?.localizedDescription ?? "A frame could not be added.")
                     }
                     lastWritten = time
-                    // Kept level with the picture, or the writer stops
-                    // taking frames while it waits for sound.
-                    try await writeSound(upTo: time)
+                    // A little ahead of the picture, which is what the
+                    // writer asks for.
+                    try offerSound(upTo: time + CMTime(value: 1, timescale: 1))
                 }
                 frames.removeAll()
 
                 let written = range.end - windowStart
-                try await writeSound(upTo: written)
                 progress(min(max(written.seconds / range.duration.seconds, 0), 1))
                 windowEnd = windowStart
             }
 
-            try await writeSound(upTo: .positiveInfinity)
+            // With the picture closed the writer waits only for sound.
             videoInput.markAsFinished()
+            while let audioInput, !soundFinished {
+                try await waitUntilReady(audioInput)
+                try offerSound(upTo: .positiveInfinity)
+            }
             writer.endSession(atSourceTime: range.duration)
             await writer.finishWriting()
             guard writer.status == .completed else {

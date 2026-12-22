@@ -37,7 +37,7 @@ Status words: **Tested** (automated tests pass), **Built, untested by hand** (co
 | Home: new project, recent projects with pictures, name, length, date, rename, duplicate, search, delete, sort, settings | All present | None | Tested |
 | Home: templates, trending, asset library, tutorials, recent exports | Twelve creator presets only | Not built. Templates and assets need content and a licensing decision | Not built |
 | Project recovery | Every edit is saved at once, and the file is replaced in one step so a crash cannot leave half a file | A project file that is damaged anyway is counted and reported but cannot be repaired; no backup copy, no recovery screen | Tested (saving and reopening; damaged files are reported) |
-| Landscape workspace | New: side strip (back, play, undo, redo), large preview, tool panel that hides, full-screen preview, full-width timeline | Panels hide but cannot be dragged to a size | See the run table in `TEST_RESULTS.md` |
+| Landscape workspace | New: side strip (back, play, undo, redo), large preview, tool panel that hides, full-screen preview, full-width timeline | Panels hide but cannot be dragged to a size | Tested on small, standard and large iPhones |
 | Portrait editor | Preview, transport, timeline, selected-item controls, all ten tools on screen | None | Tested on small, standard and large iPhones |
 | Tool dock: media, layers, audio, voice, text | Add menu, Text, Voice | Camera, effects, stickers, handwriting, an AI menu are not built | Tested for what exists |
 | Timeline: main video, video on top, photos, text, audio, voice | All present, colour-coded, with pictures on clips | No waveforms; no time ruler; no lock, mute or hide per row; no vertical scrolling | Tested |
@@ -48,7 +48,7 @@ Status words: **Tested** (automated tests pass), **Built, untested by hand** (co
 | Audio: trim, volume, fades, ducking, extract, voice-over | All present | Split of audio clips, volume envelopes, equaliser, noise reduction, voice enhancement, audio speed, live monitoring | Tested |
 | Asset store | None | Not built. Needs content, hosting and licences: your decisions | Not built |
 | AI tools | Captions from speech and silence removal, both on the phone | Subtitles in other languages, reframing, background removal without green screen, object removal, style effects, enhancement, voice clean-up, scene detection, highlights | Captions cannot run in a simulator: built, untested by hand. Silence removal: tested |
-| Look: midnight blue, teal accent, light and dark | New colours in this round | Custom icon set; the app icon is still a placeholder | See the run table |
+| Look: midnight blue, teal accent, light and dark | New colours in this round | Custom icon set; the app icon is still a placeholder | Tested (screens checked by screenshot) |
 | Accessibility | VoiceOver labels and actions, large text, Apple's automated audit | Largest text sizes are cramped in the editor | Tested |
 
 ## 3. What already works well and was left alone

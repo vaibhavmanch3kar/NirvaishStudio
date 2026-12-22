@@ -14,6 +14,7 @@ Every build and test below ran on a GitHub-hosted Mac (Xcode 16.4) in iPhone sim
 | 4 | 3a57e89 | 50859270882 | Compiled; 124 of 124 tests passed |
 | 5 | bc5f3d5 | 50882362261 | Compiled; 133 of 133 unit tests and 14 of 14 UI tests passed; layout tests passed on a small and a large iPhone; unsigned Release build for a real iPhone compiled |
 | Layers and timing | 9c1e43b | 50962980555 | Compiled; 166 of 166 unit tests and 18 of 18 UI tests passed; layout tests passed on a small and a large iPhone; unsigned Release archive made |
+| Workspace and cuts | 7f56086 | 50972904046 | Compiled; 170 of 170 unit tests and 20 of 20 UI tests passed; layout tests passed on a small and a large iPhone; unsigned Release archive made |
 
 Phase 5 took five pushes: one compile error, one run GitHub never gave a Mac to, then two rounds of fixes to faults the first screenshots and the accessibility audit showed. Details are in `docs/TEST_RESULTS.md`.
 

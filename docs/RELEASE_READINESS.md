@@ -1,30 +1,30 @@
 # Release readiness report
 
-22 December 2026. Release candidate 1 is commit 9c1e43b (tag `rc1-ios`), checked by run 50962980555 on GitHub's Mac.
+22 December 2026. The release candidate is commit 7f56086 (tag `rc2-ios`), checked by run 50972904046 on GitHub's Mac. An earlier candidate, `rc1-ios` (9c1e43b, run 50962980555), also passed everything; rc2 adds the landscape workspace, three canvas shapes, cuts at the playhead and the new colours.
 
 ## Recommendation: NO-GO for release. Ready for its first real-iPhone test once it can be signed.
 
 The app compiles, and every automated test passes in simulators. It has **never run on a real iPhone and cannot be installed on one today**, because there is no Apple Developer account to sign it with. Until a person has used it on a phone, it should not be called release quality.
 
-## Numbers (run 50962980555)
+## Numbers (run 50972904046)
 
 | | |
 |---|---|
-| Test runs executed | 188 |
-| Passed | 188 |
+| Test runs executed | 194 |
+| Passed | 194 |
 | Failed | 0 |
 | Skipped or disabled | 0 |
 
-That is 166 unit, export and edge-case tests, 18 on-screen tests on the standard iPhone, and the 2 layout tests run again on a small and on a large iPhone.
+That is 170 unit, export and edge-case tests, 20 on-screen tests on the standard iPhone, and the 2 layout tests run again on a small and on a large iPhone.
 
 | Check | Result |
 |---|---|
 | Debug build | Compiled |
 | Release archive for a real iPhone | Compiled (unsigned) |
-| iPhone Air simulator (standard) | 18 of 18 on-screen tests passed |
+| iPhone Air simulator (standard) | 20 of 20 on-screen tests passed |
 | iPhone SE 3rd generation (small) | 2 of 2 layout tests passed |
 | iPhone 17 Pro Max (large) | 2 of 2 layout tests passed |
-| Ten exported sample videos, measured by macOS outside the app | Length, size and frame rate as expected for all ten |
+| Eleven exported sample videos, measured by macOS outside the app | Length, size and frame rate as expected for all eleven |
 | Code signing | **Not done. No Apple Developer account.** |
 | Installable .ipa | **Not produced.** |
 | Physical iPhone | **Not tested.** |
@@ -47,6 +47,7 @@ That is 166 unit, export and edge-case tests, 18 on-screen tests on the standard
 | 12 | "Hold the frame" pressed at the very end of a clip could freeze the next clip instead | App | Fixed. No automated test |
 | 13 | Backwards copies of HDR video are 8-bit | App | **Not fixed.** Listed in known issues |
 | 14 | A build waited over ten minutes because GitHub had no Mac free | Infrastructure | Cancelled and restarted; not an app fault |
+| 15 | The test of the new cut menu failed on the standard iPhone: the test tool misjudges that phone's screen width and refused to tap near the edge | Test | The test now checks the button is on screen and taps it by position |
 
 Problems 6 to 12 came from a line-by-line review of the new code, not from failing tests.
 
@@ -64,4 +65,4 @@ An Apple Developer Program membership and four values added to GitHub. The steps
 - No simulator screen recordings; screenshots only.
 - No tests of import from Photos or Files through the pickers.
 - The outdated export calls (seven compiler warnings) are still in place.
-- The 98 remarks from Apple's accessibility check are listed, not fixed.
+- The 91 remarks from Apple's accessibility check are listed, not fixed.

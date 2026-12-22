@@ -21,3 +21,4 @@ test-artifacts-build.log
 
 # The assembled release folder holds builds and videos; it is published as a GitHub release instead
 NirvaishStudio_Release/
+NirvaishStudio_Release.zip
