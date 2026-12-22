@@ -698,6 +698,7 @@ final class Phase4ExportTests: XCTestCase {
         )
 
         let url = try await export(project)
+        SampleExports.keep(url, as: "03-animated-picture-720p")
         let early = try await (
             left: color(of: url, atSeconds: 0.1, x: 0.25, y: 0.5),
             right: color(of: url, atSeconds: 0.1, x: 0.75, y: 0.5)
@@ -770,6 +771,7 @@ final class Phase4ExportTests: XCTestCase {
         XCTAssertEqual(voice.end.seconds, 2.5, accuracy: 0.001)
 
         let url = try await export(project)
+        SampleExports.keep(url, as: "04-music-dips-under-voice-720p")
         let before = try await loudness(of: url, from: 0.4, to: 0.9)
         let under = try await loudness(of: url, from: 1.8, to: 2.2)
         let after = try await loudness(of: url, from: 3.1, to: 3.6)

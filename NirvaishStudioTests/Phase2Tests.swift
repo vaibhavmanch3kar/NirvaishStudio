@@ -635,6 +635,7 @@ final class OverlayExportTests: XCTestCase {
         try TimelineEditor.addOverlay(.text(style), at: .zero, size: 0.15, in: &project.timeline)
 
         let url = try await export(project)
+        SampleExports.keep(url, as: "01-marathi-title-720p")
         let shot = try await frame(of: url, atSeconds: 1.0)
 
         // White letters in the middle band of the frame, video elsewhere.

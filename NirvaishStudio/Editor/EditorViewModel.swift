@@ -139,6 +139,8 @@ final class EditorViewModel {
     var canUndo: Bool { history.canUndo }
     var canRedo: Bool { history.canRedo }
     var mediaDirectory: URL { store.mediaDirectory(for: project.id) }
+    /// The backwards copy being written, if any.
+    @ObservationIgnored private var reverseTask: Task<Void, Never>?
     var hasClips: Bool { !project.timeline.clips.isEmpty }
 
     var selectedClipID: UUID? {
@@ -248,6 +250,10 @@ final class EditorViewModel {
         discardVoiceOver()
         pause()
         rebuildTask?.cancel()
+        // A backwards copy still being written is abandoned; it deletes
+        // what it had written.
+        reverseTask?.cancel()
+        reverseTask = nil
         if let observer = timeObserver {
             player.removeTimeObserver(observer)
             timeObserver = nil
@@ -785,12 +791,15 @@ final class EditorViewModel {
         let sourceDuration: MediaTime
         let timelineStart: MediaTime
         let speed: Double
+        // A clip whose speed changes: words are placed through its ramp.
+        var ramped: Clip?
         if let clip = selectedClip, let index = selectedClipIndex {
             mediaID = clip.mediaID
             sourceStart = clip.sourceStart
             sourceDuration = clip.sourceDuration
             timelineStart = project.timeline.startTime(ofClipAt: index)
             speed = max(clip.speed, 0.01)
+            ramped = clip.speedRamp == nil ? nil : clip
         } else if let audio = selectedAudio {
             mediaID = audio.mediaID
             sourceStart = audio.sourceStart
@@ -816,11 +825,16 @@ final class EditorViewModel {
                 from: sourceStart, duration: sourceDuration
             )
             defer { try? FileManager.default.removeItem(at: sound) }
-            let words = try await CaptionService.transcribe(sound, language: language).map {
-                CaptionWord(
-                    text: $0.text,
-                    start: timelineStart.seconds + $0.start / speed,
-                    duration: $0.duration / speed
+            let words = try await CaptionService.transcribe(sound, language: language).map { word -> CaptionWord in
+                if let ramped {
+                    let from = ramped.timelineOffset(atSourceOffset: MediaTime(seconds: word.start)).seconds
+                    let to = ramped.timelineOffset(atSourceOffset: MediaTime(seconds: word.start + word.duration)).seconds
+                    return CaptionWord(text: word.text, start: timelineStart.seconds + from, duration: max(to - from, 0.01))
+                }
+                return CaptionWord(
+                    text: word.text,
+                    start: timelineStart.seconds + word.start / speed,
+                    duration: word.duration / speed
                 )
             }
             let lines = CaptionBuilder.lines(from: words)
@@ -861,7 +875,13 @@ final class EditorViewModel {
     /// Holds the frame under the playhead as a two-second still.
     func freezeFrameAtPlayhead() {
         pause()
-        let time = playhead.snapped(toFrameRate: project.frameRate)
+        var time = playhead.snapped(toFrameRate: project.frameRate)
+        // Snapping to a frame must not step onto the next clip.
+        if let index = project.timeline.clipIndex(containing: playhead) {
+            let start = project.timeline.startTime(ofClipAt: index)
+            let last = start + project.timeline.clips[index].duration - MediaTime(ticks: 1)
+            time = time.clamped(start, max(start, last))
+        }
         var still: UUID?
         let changed = apply { timeline in
             still = try TimelineEditor.freezeFrame(at: time, in: &timeline)
@@ -869,6 +889,15 @@ final class EditorViewModel {
         if changed, let still {
             selection = .clip(still)
             Haptics.success()
+        }
+    }
+
+    /// Starts `toggleReverse` so that closing the editor can stop it.
+    func startReverse(clipID: UUID) {
+        guard reverseTask == nil else { return }
+        reverseTask = Task { [weak self] in
+            await self?.toggleReverse(clipID: clipID)
+            self?.reverseTask = nil
         }
     }
 
@@ -889,6 +918,10 @@ final class EditorViewModel {
             errorMessage = TimelineEditError.stillFrame.localizedDescription
             return
         }
+        guard clip.sourceDuration <= Clip.longestReverse else {
+            errorMessage = TimelineEditError.tooLongToReverse.localizedDescription
+            return
+        }
         guard let item = project.mediaItem(for: clip) else { return }
         isImporting = true
         importStatus = "Turning the clip round…"
@@ -896,16 +929,22 @@ final class EditorViewModel {
         let id = UUID()
         let fileName = "\(id.uuidString).mov"
         let output = mediaDirectory.appendingPathComponent(fileName)
+        // Written outside the project, and moved in only when it is whole:
+        // a copy cut short by the app closing leaves nothing in the project.
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("reverse-\(fileName)")
+        defer { try? FileManager.default.removeItem(at: scratch) }
         do {
             try await VideoReverser.reverse(
                 sourceURL: mediaDirectory.appendingPathComponent(item.fileName),
                 range: CMTimeRange(start: clip.sourceStart.cmTime, duration: clip.sourceDuration.cmTime),
-                to: output
+                to: scratch
             ) { [weak self] fraction in
                 Task { @MainActor in
                     self?.importStatus = "Turning the clip round… \(Int((fraction * 100).rounded()))%"
                 }
             }
+            try Task.checkCancellation()
+            try FileManager.default.moveItem(at: scratch, to: output)
             let name = "\(item.originalName) (backwards)"
             let info = try await MediaImporter.inspect(url: output, displayName: name)
             let reversed = MediaItem(
@@ -919,6 +958,8 @@ final class EditorViewModel {
                 project.media.removeAll { $0.id == id }
                 try? FileManager.default.removeItem(at: output)
             }
+        } catch is CancellationError {
+            try? FileManager.default.removeItem(at: output)
         } catch {
             try? FileManager.default.removeItem(at: output)
             errorMessage = error.localizedDescription

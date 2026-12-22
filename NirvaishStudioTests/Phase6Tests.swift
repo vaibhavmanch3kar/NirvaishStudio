@@ -58,8 +58,9 @@ final class SpeedRampTests: XCTestCase {
 
     func testSpeedsOutsideTheRangeAreBroughtIn() {
         let ramp = SpeedRamp(points: [0, 100, .nan]).clamped()
-        XCTAssertEqual(ramp.points.count, SpeedRamp.pointCount)
-        XCTAssertTrue(ramp.points.allSatisfy { Clip.speedRange.contains($0) })
+        XCTAssertEqual(ramp.points, [Clip.speedRange.lowerBound, Clip.speedRange.upperBound, 1])
+        XCTAssertEqual(SpeedRamp(points: [9]).clamped().points.count, SpeedRamp.pointCount)
+        XCTAssertEqual(SpeedRamp(points: []).clamped().points, Array(repeating: 1, count: SpeedRamp.pointCount))
     }
 
     func testSettingARampChangesTheLengthAndKeepsTheSource() throws {
@@ -113,6 +114,40 @@ final class SpeedRampTests: XCTestCase {
         XCTAssertEqual(second.sourceStart.seconds, first.sourceDuration.seconds, accuracy: 0.01)
         // The first half is the slow half.
         XCTAssertLessThan(first.speed, second.speed)
+    }
+
+    func testACutClipPlaysEveryMomentWhenItDidBefore() throws {
+        for preset in SpeedRamp.Preset.allCases {
+            var timeline = try makeTimeline(of: video(10))
+            try TimelineEditor.setSpeedRamp(clipID: timeline.clips[0].id, ramp: preset.ramp, in: &timeline)
+            let whole = timeline.clips[0]
+            let cut = MediaTime(seconds: whole.duration.seconds * 0.43)
+            _ = try TimelineEditor.split(at: cut, in: &timeline)
+            let halves = timeline.clips
+            // Each moment of the source, before and after the cut.
+            for step in 1..<40 {
+                let source = MediaTime(seconds: 10 * Double(step) / 40)
+                let before = whole.timelineOffset(atSourceOffset: source).seconds
+                let after: Double
+                if source < halves[1].sourceStart {
+                    after = halves[0].timelineOffset(atSourceOffset: source).seconds
+                } else {
+                    after = halves[0].duration.seconds
+                        + halves[1].timelineOffset(atSourceOffset: source - halves[1].sourceStart).seconds
+                }
+                XCTAssertEqual(after, before, accuracy: 0.04, "\(preset.title), \(source.seconds) s into the file")
+            }
+        }
+    }
+
+    func testTimeAndSourceFractionsAreOpposites() {
+        for preset in SpeedRamp.Preset.allCases {
+            for step in 0...20 {
+                let time = Double(step) / 20
+                let source = preset.ramp.sourceFraction(atTimeFraction: time)
+                XCTAssertEqual(preset.ramp.timeFraction(atSourceFraction: source), time, accuracy: 0.000_001)
+            }
+        }
     }
 
     func testAMapPutsEachPieceWhereItsShareSays() {
@@ -588,6 +623,7 @@ final class Phase6ExportTests: XCTestCase {
         XCTAssertEqual(project.timeline.duration.seconds, 4, accuracy: 0.05)
 
         let url = try await export(project)
+        SampleExports.keep(url, as: "06-still-frame-720p")
         try await expectLength(of: url, 4, accuracy: 0.15)
         try await expect(isRed, "red", in: url, at: 0.25)
         // Had the video simply played on, it would be blue from 1 s.
@@ -618,6 +654,7 @@ final class Phase6ExportTests: XCTestCase {
         XCTAssertGreaterThan(change, length / 2 + 0.2)
 
         let url = try await export(project)
+        SampleExports.keep(url, as: "07-speed-ramp-720p")
         try await expectLength(of: url, length, accuracy: 0.15)
         // At one speed this moment would already be blue.
         let before = try await color(of: url, atSeconds: change - 0.15)
@@ -696,6 +733,7 @@ final class Phase6ExportTests: XCTestCase {
         try TimelineEditor.applyReverse(clipID: clip.id, reversed: reversed, in: &project.timeline)
 
         let url = try await export(project)
+        SampleExports.keep(url, as: "08-clip-backwards-720p")
         try await expectLength(of: url, 2, accuracy: 0.15)
         try await expect(isBlue, "blue", in: url, at: 0.4)
         try await expect(isRed, "red", in: url, at: 1.6)
@@ -721,6 +759,7 @@ final class Phase6ExportTests: XCTestCase {
         try TimelineEditor.addVideoOverlay(media: top, at: MediaTime(seconds: 1), in: &project.timeline)
 
         let url = try await export(project)
+        SampleExports.keep(url, as: "09-video-on-top-720p")
         try await expectLength(of: url, 3, accuracy: 0.15)
         let before = try await color(of: url, atSeconds: 0.5)
         let during = try await color(of: url, atSeconds: 1.5)

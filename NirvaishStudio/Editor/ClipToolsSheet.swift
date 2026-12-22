@@ -95,7 +95,7 @@ struct ClipToolsSheet: View {
                 return points[index]
             },
             set: { value in
-                guard var ramp = draft.speedRamp?.clamped(), ramp.points.indices.contains(index) else { return }
+                guard var ramp = draft.speedRamp, ramp.hasEditablePoints, ramp.points.indices.contains(index) else { return }
                 ramp.points[index] = value
                 draft.speedRamp = ramp
             }
@@ -160,7 +160,12 @@ struct ClipToolsSheet: View {
                         }
                     }
                 }
-                if draft.speedRamp != nil {
+                if draft.speedRamp?.hasEditablePoints == false {
+                    Text("This clip was cut from one whose speed changes, and it keeps its part of that change. Choose a shape above to start again.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("clipTools.ramp.kept")
+                } else if draft.speedRamp != nil {
                     ForEach(0..<SpeedRamp.pointCount, id: \.self) { index in
                         LabeledSlider(
                             title: SpeedRamp.pointNames[index],
@@ -191,7 +196,7 @@ struct ClipToolsSheet: View {
                 Button {
                     let id = draft.id
                     dismiss()
-                    Task { await model.toggleReverse(clipID: id) }
+                    model.startReverse(clipID: id)
                 } label: {
                     Label(
                         current?.isReversed == true ? "Play forwards again" : "Play backwards",

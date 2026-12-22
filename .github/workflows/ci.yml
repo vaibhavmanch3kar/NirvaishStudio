@@ -23,7 +23,10 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Show Xcode version
-        run: xcodebuild -version
+        run: |
+          xcodebuild -version
+          echo "Xcode versions on this machine:"
+          ls /Applications | grep -i xcode || true
 
       - name: Pick a standard, a small and a large iPhone simulator
         id: sim
@@ -72,6 +75,9 @@ jobs:
 
       - name: Unit, export, edge-case and speed tests
         if: success() || failure()
+        env:
+          # Reaches the tests as SAMPLE_EXPORTS.
+          TEST_RUNNER_SAMPLE_EXPORTS: ${{ github.workspace }}/test-artifacts/sample-exports
         run: |
           set -o pipefail
           xcodebuild test-without-building \
@@ -82,6 +88,53 @@ jobs:
             -only-testing:NirvaishStudioTests \
             -resultBundlePath test-artifacts/unit.xcresult \
             | tee test-artifacts/logs/unit.log
+
+      - name: Measure the sample videos with tools outside the app
+        if: success() || failure()
+        run: |
+          # The export tests keep copies of some finished videos. They are
+          # measured here by macOS itself, not by the app's own code.
+          cat > measure.swift <<'SWIFT'
+          import AVFoundation
+          import Foundation
+          let folder = URL(fileURLWithPath: CommandLine.arguments[1])
+          let files = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+              .sorted { $0.lastPathComponent < $1.lastPathComponent }
+          let done = DispatchSemaphore(value: 0)
+          Task {
+              for file in files {
+                  let asset = AVURLAsset(url: file)
+                  var line = "SAMPLE|\(file.lastPathComponent)"
+                  do {
+                      let seconds = try await asset.load(.duration).seconds
+                      line += String(format: "|%.2f s", seconds)
+                      if let video = try await asset.loadTracks(withMediaType: .video).first {
+                          let (size, transform, rate) = try await video.load(.naturalSize, .preferredTransform, .nominalFrameRate)
+                          let shown = CGRect(origin: .zero, size: size).applying(transform)
+                          let length = try await video.load(.timeRange).duration.seconds
+                          line += String(format: "|%d x %d|%.1f fps|picture %.2f s", Int(abs(shown.width)), Int(abs(shown.height)), rate, length)
+                      } else {
+                          line += "|NO PICTURE"
+                      }
+                      if let audio = try await asset.loadTracks(withMediaType: .audio).first {
+                          let length = try await audio.load(.timeRange).duration.seconds
+                          line += String(format: "|sound %.2f s", length)
+                      } else {
+                          line += "|no sound"
+                      }
+                      let bytes = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+                      line += "|\(bytes / 1024) KB"
+                  } catch {
+                      line += "|COULD NOT BE READ: \(error.localizedDescription)"
+                  }
+                  print(line)
+              }
+              done.signal()
+          }
+          done.wait()
+          SWIFT
+          mkdir -p test-artifacts/sample-exports
+          swift measure.swift test-artifacts/sample-exports | tee test-artifacts/logs/sample-exports.log || true
 
       - name: UI tests on the standard iPhone (${{ steps.sim.outputs.standard_name }})
         if: success() || failure()
@@ -125,19 +178,21 @@ jobs:
             -resultBundlePath test-artifacts/ui-large.xcresult \
             | tee test-artifacts/logs/ui-large.log
 
-      - name: Release build for a real iPhone (unsigned, compile check only)
+      - name: Release archive for a real iPhone (unsigned, so it cannot be installed)
         if: success() || failure()
         run: |
           set -o pipefail
-          xcodebuild build \
+          xcodebuild archive \
             -project NirvaishStudio.xcodeproj \
             -scheme NirvaishStudio \
             -configuration Release \
             -destination "generic/platform=iOS" \
             -derivedDataPath build/DerivedDataRelease \
+            -archivePath build/NirvaishStudio-unsigned.xcarchive \
             CODE_SIGNING_ALLOWED=NO \
             | tee test-artifacts/logs/release-device-build.log
-          APP=build/DerivedDataRelease/Build/Products/Release-iphoneos/NirvaishStudio.app
+          APP=build/NirvaishStudio-unsigned.xcarchive/Products/Applications/NirvaishStudio.app
+          (cd build && zip -qry ../NirvaishStudio-unsigned.xcarchive.zip NirvaishStudio-unsigned.xcarchive)
           LOG=test-artifacts/logs/release-device-build.log
           echo "RELEASE|app size|$(du -sk "$APP" | cut -f1)|kilobytes" | tee -a "$LOG"
           echo "RELEASE|privacy manifest|$(test -f "$APP/PrivacyInfo.xcprivacy" && echo present || echo MISSING)" | tee -a "$LOG"
@@ -189,8 +244,10 @@ jobs:
             grep -h "^PERF|" test-artifacts/logs/unit.log | sort -u || true
             echo "== accessibility audit"
             grep -h "A11Y" test-artifacts/logs/ui-standard.log | sed 's/^.*A11Y/A11Y/' | sort -u || true
+            echo "== sample videos, measured outside the app"
+            cat test-artifacts/logs/sample-exports.log 2>/dev/null || true
             echo "== release build"
-            grep -h "^RELEASE|\|BUILD SUCCEEDED\|BUILD FAILED" test-artifacts/logs/release-device-build.log || true
+            grep -h "^RELEASE|\|ARCHIVE SUCCEEDED\|ARCHIVE FAILED\|BUILD SUCCEEDED\|BUILD FAILED" test-artifacts/logs/release-device-build.log || true
           } > test-artifacts/summary.txt
           cat test-artifacts/summary.txt
           # Result bundles are large; the logs, screenshots and summary are what gets read.
@@ -202,3 +259,11 @@ jobs:
         with:
           name: test-artifacts
           path: test-artifacts
+
+      - name: Keep the unsigned archive
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-xcarchive
+          path: NirvaishStudio-unsigned.xcarchive.zip
+          if-no-files-found: warn

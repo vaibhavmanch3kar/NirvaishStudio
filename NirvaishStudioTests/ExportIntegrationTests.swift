@@ -104,6 +104,20 @@ enum FixtureVideo {
     }
 }
 
+/// Keeps a copy of a file a test exported, when the build machine asks for
+/// samples, so the finished videos can be looked at and measured by tools
+/// outside the app.
+enum SampleExports {
+    static func keep(_ url: URL, as name: String) {
+        guard let folder = ProcessInfo.processInfo.environment["SAMPLE_EXPORTS"], !folder.isEmpty else { return }
+        let directory = URL(fileURLWithPath: folder, isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let destination = directory.appendingPathComponent("\(name).\(url.pathExtension)")
+        try? FileManager.default.removeItem(at: destination)
+        try? FileManager.default.copyItem(at: url, to: destination)
+    }
+}
+
 @MainActor
 final class ProgressBox {
     var last = 0.0
@@ -269,6 +283,7 @@ final class ExportIntegrationTests: XCTestCase {
             mediaDirectory: store.mediaDirectory(for: project.id),
             settings: settings
         ) { _ in }
+        SampleExports.keep(url, as: "10-portrait-480p")
 
         let info = try await ExportService.inspect(url)
         XCTAssertEqual(info.width, 480)

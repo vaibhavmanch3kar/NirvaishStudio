@@ -7,27 +7,37 @@ import Foundation
 /// The speeds are a shape. A clip's `speed` holds the average that the shape
 /// gives, so its length on the timeline follows from that as for any clip.
 struct SpeedRamp: Codable, Equatable, Sendable {
+    /// How many points the clip editor shows sliders for.
     static let pointCount = 5
+    /// The two halves of a split clip keep the shape with this many points,
+    /// so nothing already on the timeline moves.
+    static let splitPointCount = 33
+    static let mostPoints = 65
     /// The ramp is played as this many short pieces, each at one speed.
-    static let segmentCount = 20
+    static let segmentCount = 40
 
-    /// Speed at the start, a quarter, the middle, three quarters and the end.
+    /// Speeds at evenly spaced places from the start to the end. A ramp made
+    /// in the clip editor has five: the start, a quarter, the middle, three
+    /// quarters and the end.
     var points: [Double]
 
     init(points: [Double]) {
         self.points = points
     }
 
-    /// Exactly five speeds, each one the app can play.
+    /// Every speed one the app can play, and a sensible number of points.
     func clamped() -> SpeedRamp {
         var cleaned = points.map { min(max($0.isFinite ? $0 : 1, Clip.speedRange.lowerBound), Clip.speedRange.upperBound) }
         if cleaned.isEmpty { cleaned = [1] }
-        guard cleaned.count != Self.pointCount else { return SpeedRamp(points: cleaned) }
+        guard cleaned.count < 2 || cleaned.count > Self.mostPoints else { return SpeedRamp(points: cleaned) }
         let source = SpeedRamp(points: cleaned)
         return SpeedRamp(points: (0..<Self.pointCount).map {
             source.speed(at: Double($0) / Double(Self.pointCount - 1))
         })
     }
+
+    /// Whether the clip editor's five sliders can show this ramp exactly.
+    var hasEditablePoints: Bool { points.count == Self.pointCount }
 
     /// The speed at `position`, 0 being the start of the clip's source and 1
     /// its end.
@@ -80,11 +90,24 @@ struct SpeedRamp: Codable, Equatable, Sendable {
         return 1
     }
 
+    /// How much of the clip's time on the timeline has passed when it has
+    /// got `sourceFraction` of the way through its source. The opposite of
+    /// `sourceFraction(atTimeFraction:)`.
+    func timeFraction(atSourceFraction sourceFraction: Double) -> Double {
+        let target = min(max(sourceFraction, 0), 1)
+        let shares = timeShares
+        let place = target * Double(shares.count)
+        let whole = min(Int(place.rounded(.down)), shares.count - 1)
+        let before = shares.prefix(whole).reduce(0, +)
+        return min(before + shares[whole] * (place - Double(whole)), 1)
+    }
+
     /// The same shape over only the stretch from `start` to `end` of the
-    /// source (both 0 to 1), for the two halves of a split clip.
+    /// source (both 0 to 1), for the two halves of a split clip. Finely
+    /// sampled, so the halves play as the whole clip did.
     func resampled(from start: Double, to end: Double) -> SpeedRamp {
-        SpeedRamp(points: (0..<Self.pointCount).map { index in
-            speed(at: start + (end - start) * Double(index) / Double(Self.pointCount - 1))
+        SpeedRamp(points: (0..<Self.splitPointCount).map { index in
+            speed(at: start + (end - start) * Double(index) / Double(Self.splitPointCount - 1))
         })
     }
 
@@ -131,6 +154,9 @@ struct ReverseOrigin: Codable, Equatable, Sendable {
 extension Clip {
     /// A still may be this long at most.
     static let longestFreeze = MediaTime(seconds: 30)
+    /// Playing backwards writes a new copy and keeps its sound in memory
+    /// while it does, so it is offered for parts of a video up to this long.
+    static let longestReverse = MediaTime(seconds: 600)
     static let defaultFreeze = MediaTime(seconds: 2)
 
     var isReversed: Bool { reversedFrom != nil }
@@ -145,5 +171,18 @@ extension Clip {
             return sourceDuration.scaled(by: fraction)
         }
         return inside.scaled(by: speed)
+    }
+
+    /// How far into its time on the timeline the clip is when it shows the
+    /// moment `offset` into the part of the source it uses.
+    func timelineOffset(atSourceOffset offset: MediaTime) -> MediaTime {
+        let source = sourceDuration
+        guard !isFreezeFrame, source > .zero else { return .zero }
+        let inside = offset.clamped(.zero, source)
+        if let speedRamp {
+            let fraction = speedRamp.timeFraction(atSourceFraction: Double(inside.ticks) / Double(source.ticks))
+            return duration.scaled(by: fraction)
+        }
+        return inside.scaled(by: 1 / max(speed, 0.01))
     }
 }

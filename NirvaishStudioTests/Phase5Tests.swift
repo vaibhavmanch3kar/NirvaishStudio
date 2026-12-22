@@ -259,6 +259,7 @@ final class EdgeCaseAndSpeedTests: XCTestCase {
 
         let began = Date()
         let url = try await export(project, resolution: .p1080)
+        SampleExports.keep(url, as: "05-everything-on-1080p")
         let seconds = Date().timeIntervalSince(began)
         report("export 5.5 s at 1080p with looks, slow move, transition, animated title", seconds, "seconds")
         report("the same export, time taken per second of video", seconds / length, "ratio")

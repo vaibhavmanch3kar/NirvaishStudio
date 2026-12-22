@@ -1,0 +1,120 @@
+name: Signed build for TestFlight
+
+# Makes a signed copy of the app and sends it to TestFlight, from where it can
+# be installed on a real iPhone. It is started by hand (Actions, "Signed build
+# for TestFlight", "Run workflow") and does nothing useful until the four
+# secrets below exist. docs/INSTALL_ON_IPHONE.md explains how to get them.
+#
+# This workflow has never run to the end: nobody has yet provided an Apple
+# Developer account. Treat its first run as a test of the workflow itself.
+#
+#   APPLE_TEAM_ID                 the ten-character team id
+#   APP_STORE_CONNECT_KEY_ID      the id of an App Store Connect API key
+#   APP_STORE_CONNECT_ISSUER_ID   the issuer id shown above the list of keys
+#   APP_STORE_CONNECT_KEY         the whole text of the key's .p8 file
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: "Send the build to TestFlight (no = only make the signed file)"
+        type: boolean
+        default: true
+
+jobs:
+  testflight:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      KEY_TEXT: ${{ secrets.APP_STORE_CONNECT_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that the Apple details have been provided
+        run: |
+          missing=""
+          [ -n "$TEAM_ID" ] || missing="$missing APPLE_TEAM_ID"
+          [ -n "$KEY_ID" ] || missing="$missing APP_STORE_CONNECT_KEY_ID"
+          [ -n "$ISSUER_ID" ] || missing="$missing APP_STORE_CONNECT_ISSUER_ID"
+          [ -n "$KEY_TEXT" ] || missing="$missing APP_STORE_CONNECT_KEY"
+          if [ -n "$missing" ]; then
+            echo "::error::These repository secrets are missing:$missing. See docs/INSTALL_ON_IPHONE.md."
+            exit 1
+          fi
+
+      - name: Use the newest released Xcode on this machine
+        run: |
+          # Apple accepts uploads only from a recent Xcode.
+          newest=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
+          if [ -n "$newest" ]; then sudo xcode-select -s "$newest"; fi
+          xcodebuild -version
+
+      - name: Write the key to a file that is deleted afterwards
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s' "$KEY_TEXT" > "$RUNNER_TEMP/keys/AuthKey_$KEY_ID.p8"
+          chmod 600 "$RUNNER_TEMP/keys/AuthKey_$KEY_ID.p8"
+
+      - name: Archive, signed by Apple's servers
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project NirvaishStudio.xcodeproj \
+            -scheme NirvaishStudio \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/NirvaishStudio.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_$KEY_ID.p8" \
+            -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID" \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            CODE_SIGN_STYLE=Automatic \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            | tee archive.log
+
+      - name: Make the signed file and, if asked, send it to TestFlight
+        run: |
+          set -o pipefail
+          destination=export
+          if [ "${{ inputs.upload }}" = "true" ]; then destination=upload; fi
+          cat > ExportOptions.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>$destination</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/NirvaishStudio.xcarchive" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -exportOptionsPlist ExportOptions.plist \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_$KEY_ID.p8" \
+            -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID" \
+            | tee export.log
+
+      - name: Delete the key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"
+
+      - name: Keep the logs and, when it was not uploaded, the signed file
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-build
+          path: |
+            archive.log
+            export.log
+            ${{ runner.temp }}/export/*.ipa
+          if-no-files-found: warn

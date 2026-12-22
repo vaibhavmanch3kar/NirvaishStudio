@@ -540,6 +540,7 @@ final class Phase3ExportTests: XCTestCase {
         try TimelineEditor.updateClip(grey, in: &project.timeline)
 
         let url = try await export(project)
+        SampleExports.keep(url, as: "02-colour-and-framing-720p")
         let info = try await ExportService.inspect(url)
         XCTAssertEqual(info.width, 720)
         XCTAssertEqual(info.height, 720)

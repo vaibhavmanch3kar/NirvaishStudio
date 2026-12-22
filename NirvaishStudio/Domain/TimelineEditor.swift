@@ -15,6 +15,7 @@ enum TimelineEditError: LocalizedError, Equatable {
     case nothingLeft
     case stillFrame
     case speedRamped
+    case tooLongToReverse
 
     var errorDescription: String? {
         switch self {
@@ -32,6 +33,7 @@ enum TimelineEditError: LocalizedError, Equatable {
         case .nothingLeft: return "Nothing would be left of the clip."
         case .stillFrame: return "That clip is a still frame, so this does not apply to it."
         case .speedRamped: return "Remove the clip's change of speed first."
+        case .tooLongToReverse: return "Playing backwards works on up to ten minutes of video at a time. Split the clip into shorter parts first."
         }
     }
 }

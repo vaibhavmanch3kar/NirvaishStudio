@@ -126,8 +126,17 @@ enum VideoReverser {
         // Sound is written alongside the picture, a piece at a time, because
         // the file writer waits for the two to keep pace with each other.
         var soundIndex = 0
+        var soundFinished = false
         func writeSound(upTo time: CMTime) async throws {
-            guard let audioInput else { return }
+            guard let audioInput, !soundFinished else { return }
+            defer {
+                // Closed as soon as it is all written: a writer waits for
+                // every open track, and would stop taking picture otherwise.
+                if soundIndex >= sound.count {
+                    audioInput.markAsFinished()
+                    soundFinished = true
+                }
+            }
             while soundIndex < sound.count {
                 let buffer = sound[soundIndex]
                 guard CMSampleBufferGetPresentationTimeStamp(buffer) < time else { break }
@@ -204,7 +213,6 @@ enum VideoReverser {
 
             try await writeSound(upTo: .positiveInfinity)
             videoInput.markAsFinished()
-            audioInput?.markAsFinished()
             writer.endSession(atSourceTime: range.duration)
             await writer.finishWriting()
             guard writer.status == .completed else {
@@ -266,19 +274,27 @@ enum VideoReverser {
         // One frame is a left and a right sample of two bytes each. Whole
         // frames change places; the bytes inside a frame keep their order.
         let bytesPerFrame = 2 * audioChannels
-        let frameCount = samples.count / bytesPerFrame
-        guard frameCount > 0 else { return [] }
+        let soundFrames = samples.count / bytesPerFrame
+        guard soundFrames > 0 else { return [] }
+        // If the sound stops before the picture does, the backwards copy
+        // begins with that much silence, so sound and picture stay together
+        // and the writer is never left waiting for sound.
+        let lead = max(.zero, range.end - audioRange.end)
+        let silentFrames = min(Int((lead.seconds * audioRate).rounded()), Int(audioRate) * 3600)
+        let frameCount = silentFrames + soundFrames
         var reversed = Data(count: frameCount * bytesPerFrame)
         samples.withUnsafeBytes { (from: UnsafeRawBufferPointer) in
             reversed.withUnsafeMutableBytes { (to: UnsafeMutableRawBufferPointer) in
                 guard let source = from.baseAddress, let destination = to.baseAddress else { return }
-                for frame in 0..<frameCount {
-                    let origin = (frameCount - 1 - frame) * bytesPerFrame
-                    destination.advanced(by: frame * bytesPerFrame)
+                for frame in 0..<soundFrames {
+                    let origin = (soundFrames - 1 - frame) * bytesPerFrame
+                    destination.advanced(by: (silentFrames + frame) * bytesPerFrame)
                         .copyMemory(from: source.advanced(by: origin), byteCount: bytesPerFrame)
                 }
             }
         }
+        // The forwards copy is no longer needed.
+        samples = Data()
 
         var description = AudioStreamBasicDescription(
             mSampleRate: audioRate,
@@ -297,8 +313,6 @@ enum VideoReverser {
             magicCookieSize: 0, magicCookie: nil, extensions: nil, formatDescriptionOut: &format
         ) == noErr, let format else { return [] }
 
-        // The sound starts a little after the picture if the file's sound did.
-        let lead = max(.zero, range.end - audioRange.end)
         var buffers: [CMSampleBuffer] = []
         let framesPerBuffer = 8_192
         var position = 0
@@ -320,7 +334,7 @@ enum VideoReverser {
             }
             guard copied == kCMBlockBufferNoErr else { break }
             var sample: CMSampleBuffer?
-            let time = lead + CMTime(value: CMTimeValue(position), timescale: CMTimeScale(audioRate))
+            let time = CMTime(value: CMTimeValue(position), timescale: CMTimeScale(audioRate))
             guard CMAudioSampleBufferCreateReadyWithPacketDescriptions(
                 allocator: kCFAllocatorDefault, dataBuffer: block, formatDescription: format,
                 sampleCount: count, presentationTimeStamp: time, packetDescriptions: nil,

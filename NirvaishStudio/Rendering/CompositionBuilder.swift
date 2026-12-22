@@ -138,6 +138,26 @@ enum CompositionBuilder {
         }
     }
 
+    /// The stretch of `track` that holds the one frame shown at `time`.
+    static func stillRange(at time: CMTime, in track: AVAssetTrack, sourceRange: CMTimeRange) -> CMTimeRange {
+        // A sliver far shorter than any frame, for when the file cannot say
+        // where its frames are.
+        let sliver = CMTime(value: 1, timescale: 600)
+        let latest = max(sourceRange.start, sourceRange.end - sliver)
+        let start = min(max(time, sourceRange.start), latest)
+        if let cursor = track.makeSampleCursor(presentationTimeStamp: start) {
+            let frameStart = cursor.presentationTimeStamp
+            let length = cursor.currentSampleDuration
+            if frameStart.isNumeric, length.isNumeric, length > .zero,
+               frameStart <= start, start < frameStart + length {
+                // From the asked moment to the end of that frame.
+                let rest = frameStart + length - start
+                return CMTimeRange(start: start, duration: min(rest, length))
+            }
+        }
+        return CMTimeRange(start: start, duration: sliver)
+    }
+
     /// What the compositor needs to draw a video placed on top.
     struct OverlayVideoSource {
         let trackID: CMPersistentTrackID
@@ -236,11 +256,10 @@ enum CompositionBuilder {
             // Never ask for more than the source really has.
             var requested = CMTimeRange(start: clip.sourceStart.cmTime, duration: clip.sourceDuration.cmTime)
             if clip.isFreezeFrame {
-                // A still is one frame of the source, stretched to its length.
-                let frameRate = try await sourceVideo.load(.nominalFrameRate)
-                let oneFrame = CMTime(value: 1, timescale: CMTimeScale(max(frameRate.rounded(), 1)))
-                let latest = max(sourceRange.start, sourceRange.end - oneFrame)
-                requested = CMTimeRange(start: min(clip.sourceStart.cmTime, latest), duration: oneFrame)
+                // A still is one frame of the source, stretched to its length:
+                // exactly the frame on show at that moment, however the
+                // file's frames are spaced.
+                requested = stillRange(at: clip.sourceStart.cmTime, in: sourceVideo, sourceRange: sourceRange)
             }
             let range = requested.intersection(sourceRange)
             guard range.isValid, !range.isEmpty, range.duration > .zero else { continue }
