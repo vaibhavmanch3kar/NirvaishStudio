@@ -12,6 +12,9 @@ enum CanvasPreset: String, Codable, CaseIterable, Identifiable, Sendable {
     case portrait9x16
     case square1x1
     case portrait4x5
+    case portrait3x4
+    case landscape4x3
+    case cinematic21x9
 
     var id: String { rawValue }
 
@@ -22,6 +25,9 @@ enum CanvasPreset: String, Codable, CaseIterable, Identifiable, Sendable {
         case .portrait9x16: return (9, 16)
         case .square1x1: return (1, 1)
         case .portrait4x5: return (4, 5)
+        case .portrait3x4: return (3, 4)
+        case .landscape4x3: return (4, 3)
+        case .cinematic21x9: return (21, 9)
         }
     }
 
@@ -35,6 +41,9 @@ enum CanvasPreset: String, Codable, CaseIterable, Identifiable, Sendable {
         case .portrait9x16: return "9:16"
         case .square1x1: return "1:1"
         case .portrait4x5: return "4:5"
+        case .portrait3x4: return "3:4"
+        case .landscape4x3: return "4:3"
+        case .cinematic21x9: return "21:9"
         }
     }
 
@@ -44,6 +53,9 @@ enum CanvasPreset: String, Codable, CaseIterable, Identifiable, Sendable {
         case .portrait9x16: return "Reels, Shorts, WhatsApp Status"
         case .square1x1: return "Instagram square post"
         case .portrait4x5: return "Instagram portrait post"
+        case .portrait3x4: return "Tall photo shape"
+        case .landscape4x3: return "Classic television and tablets"
+        case .cinematic21x9: return "Wide cinema look"
         }
     }
 

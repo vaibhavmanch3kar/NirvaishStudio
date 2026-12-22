@@ -291,6 +291,30 @@ final class ExportIntegrationTests: XCTestCase {
         XCTAssertEqual(info.durationSeconds, 1, accuracy: 0.15)
     }
 
+    func testCinemaCanvasExportsAWideFile() async throws {
+        var project = try store.create(name: "Cinema", canvas: .cinematic21x9, frameRate: 24)
+        let green = try await importFixture(
+            named: "green-wide.mov", width: 640, height: 360, seconds: 1,
+            red: 0, green: 255, blue: 0, into: project
+        )
+        project.media = [green]
+        try TimelineEditor.append(TimelineEditor.makeClip(for: green), to: &project.timeline)
+
+        var settings = ExportSettings()
+        settings.resolution = .p480
+        let url = try await ExportService.export(
+            project: project,
+            mediaDirectory: store.mediaDirectory(for: project.id),
+            settings: settings
+        ) { _ in }
+        SampleExports.keep(url, as: "11-cinema-21x9-480p")
+
+        let info = try await ExportService.inspect(url)
+        XCTAssertEqual(info.width, 1120)
+        XCTAssertEqual(info.height, 480)
+        XCTAssertEqual(info.durationSeconds, 1, accuracy: 0.15)
+    }
+
     func testEmptyTimelineDoesNotExport() async throws {
         let project = try store.create(name: "Empty", canvas: .landscape16x9, frameRate: 30)
         do {

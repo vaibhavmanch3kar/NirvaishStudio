@@ -7,20 +7,22 @@ import UIKit
 /// audio sits in rows below it.
 struct TimelineStrip: View {
     let model: EditorViewModel
+    /// Lower rows, for a phone on its side where height is short.
+    var compact = false
 
     @State private var position = ScrollPosition(edge: .leading)
     @State private var userIsScrolling = false
     @State private var zoomStart: CGFloat?
 
-    private let clipHeight: CGFloat = 56
-    private let laneHeight: CGFloat = 26
-    private let laneSpacing: CGFloat = 4
+    private var clipHeight: CGFloat { compact ? 46 : 56 }
+    private var laneHeight: CGFloat { compact ? 22 : 26 }
+    private var laneSpacing: CGFloat { compact ? 3 : 4 }
 
     private var overlayLanes: Int { model.project.timeline.overlayLaneCount }
     private var audioLanes: Int { model.project.timeline.audioLaneCount }
 
     private var stripHeight: CGFloat {
-        32 + clipHeight + CGFloat(overlayLanes + audioLanes) * (laneHeight + laneSpacing)
+        (compact ? 22 : 32) + clipHeight + CGFloat(overlayLanes + audioLanes) * (laneHeight + laneSpacing)
     }
 
     var body: some View {

@@ -413,6 +413,69 @@ final class EditorFlowTests: StudioUITestCase {
         return found
     }
 
+    func testTheLandscapeWorkspace() {
+        launch()
+        openDemo()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 1.5)
+        defer { XCUIDevice.shared.orientation = .portrait }
+
+        // Back, play, undo and the panel switches sit in a strip at the side.
+        for identifier in ["editor.back", "editor.playPause", "editor.panel.toggle", "editor.preview.full", "editor.export"] {
+            XCTAssertTrue(require(identifier).isHittable, "\(identifier) cannot be tapped in the workspace")
+        }
+        // The timeline runs the whole width under the video and the tools.
+        let timeline = element("editor.timeline").frame
+        XCTAssertGreaterThan(timeline.width, screenBounds.width * 0.7, "the timeline should span the workspace")
+        XCTAssertGreaterThan(timeline.minY, element("editor.tool.add").frame.minY, "the timeline should sit under the tools")
+
+        // A tool still works from here.
+        all("editor.clip").firstMatch.tap()
+        require("editor.clip.mute")
+        snap("50-workspace-clip-selected")
+
+        // Hiding the tools gives their room to the video.
+        element("editor.panel.toggle").tap()
+        wait("the tools should hide") { !self.element("editor.tool.add").exists }
+        XCTAssertTrue(element("editor.timeline").exists)
+        snap("51-workspace-tools-hidden")
+        element("editor.panel.toggle").tap()
+        require("editor.tool.add")
+
+        // The preview on the whole screen: no timeline, and Play still there.
+        element("editor.preview.full").tap()
+        wait("the timeline should hide") { !self.element("editor.timeline").exists }
+        XCTAssertTrue(element("editor.playPause").isHittable)
+        snap("52-workspace-preview-only")
+        element("editor.preview.full").tap()
+        require("editor.timeline")
+
+        element("editor.back").tap()
+        require("home.project.Demo")
+    }
+
+    func testCutAwayWhatComesBeforeThePlayhead() {
+        launch()
+        openDemo()
+        XCTAssertEqual(all("editor.clip").count, 2)
+        XCTAssertTrue(timecode().hasSuffix("of 0:06"), "the demo should be six seconds long: \(timecode())")
+        scrubForward(seconds: 1)
+        all("editor.clip").firstMatch.tap()
+        let cut = require("editor.clip.cut")
+        XCTAssertTrue(cut.isEnabled, "the playhead is on the clip, so it can be cut there")
+        cut.tap()
+        snap("53-cut-at-playhead-menu")
+        app.buttons["Remove what comes before the playhead"].tap()
+
+        // Still two clips, but the first is a second shorter.
+        wait("the video should be a second shorter") { self.timecode().hasSuffix("of 0:05") }
+        XCTAssertEqual(all("editor.clip").count, 2)
+        XCTAssertTrue(element("editor.undo").isEnabled)
+        snap("54-after-cutting-before-playhead")
+        element("editor.undo").tap()
+        wait("Undo should bring the start back") { self.all("editor.clip").count == 2 && self.element("editor.redo").isEnabled }
+    }
+
     func testHoldAFrameAsAStill() {
         launch()
         openDemo()

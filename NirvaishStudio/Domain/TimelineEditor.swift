@@ -90,6 +90,24 @@ enum TimelineEditor {
         timeline.clips.insert(clip, at: newIndex)
     }
 
+    /// Which side of the playhead a cut throws away.
+    enum CutSide { case before, after }
+
+    /// Cuts the clip under `time` and removes the part of it before or after
+    /// that moment. Later clips close the gap. Returns the id of what is kept.
+    @discardableResult
+    static func removePart(_ side: CutSide, of time: MediaTime, in timeline: inout Timeline) throws -> UUID {
+        let halves = try split(at: time, in: &timeline)
+        switch side {
+        case .before:
+            try remove(clipID: halves.first, from: &timeline)
+            return halves.second
+        case .after:
+            try remove(clipID: halves.second, from: &timeline)
+            return halves.first
+        }
+    }
+
     /// Cuts the clip under `time` in two. Returns the ids of the two halves.
     @discardableResult
     static func split(at time: MediaTime, in timeline: inout Timeline) throws -> (first: UUID, second: UUID) {

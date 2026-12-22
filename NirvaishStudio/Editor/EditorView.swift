@@ -41,6 +41,11 @@ struct EditorView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dismiss) private var dismiss
+    /// The landscape workspace: whether the tool panel is shown, and whether
+    /// the preview has the whole screen.
+    @State private var showPanel = true
+    @State private var previewOnly = false
     @State private var showPhotoPicker = false
     @State private var showFilePicker = false
     @State private var photoPickerKind = ImportKind.video
@@ -63,7 +68,9 @@ struct EditorView: View {
 
     var body: some View {
         Group {
-            if verticalSizeClass == .compact {
+            if usesWorkspace {
+                workspace
+            } else if verticalSizeClass == .compact {
                 // Landscape phone: preview on the left, controls on the right.
                 // There is no height for two rows of tools on one side, so
                 // the tools for the selected item sit under the preview.
@@ -100,6 +107,9 @@ struct EditorView: View {
         .toolbarBackground(Theme.editorBackground, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
+        // On its side the phone has no height to spare for a title bar: the
+        // workspace has its own Back and Export.
+        .toolbar(usesWorkspace ? .hidden : .visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Export") {
@@ -170,6 +180,137 @@ struct EditorView: View {
         }
     }
 
+    // MARK: Landscape workspace
+
+    /// A phone on its side gets the workspace, except at the largest text
+    /// sizes, where its panel would not hold the tools.
+    private var usesWorkspace: Bool {
+        verticalSizeClass == .compact && !dynamicTypeSize.isAccessibilitySize
+    }
+
+    /// Controls down the left, the video beside a panel of tools, and the
+    /// timeline across the whole width underneath.
+    private var workspace: some View {
+        HStack(spacing: 0) {
+            rail
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    preview
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if showPanel && !previewOnly {
+                        toolPanel
+                            .frame(width: 336)
+                            .frame(maxHeight: .infinity)
+                            .background(Theme.panel)
+                    }
+                }
+                if !previewOnly {
+                    TimelineStrip(model: model, compact: true)
+                        .overlay(alignment: .topLeading) {
+                            timecode
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(Theme.panel.opacity(0.85), in: RoundedRectangle(cornerRadius: 6))
+                                .padding(.leading, 6)
+                                .allowsHitTesting(false)
+                        }
+                }
+            }
+        }
+    }
+
+    private var rail: some View {
+        VStack(spacing: 0) {
+            railButton("chevron.backward", name: "Back to projects", identifier: "editor.back") {
+                dismiss()
+            }
+            .disabled(model.isRecordingVoice)
+            Spacer(minLength: 0)
+            playButton
+            railButton("arrow.uturn.backward", name: "Undo", identifier: "editor.undo") { model.undo() }
+                .disabled(!model.canUndo || model.isRecordingVoice)
+            railButton("arrow.uturn.forward", name: "Redo", identifier: "editor.redo") { model.redo() }
+                .disabled(!model.canRedo || model.isRecordingVoice)
+            Spacer(minLength: 0)
+            railButton(
+                "sidebar.trailing",
+                name: showPanel ? "Hide the tools" : "Show the tools",
+                identifier: "editor.panel.toggle"
+            ) {
+                withAnimation(.easeInOut(duration: 0.2)) { showPanel.toggle() }
+            }
+            .disabled(previewOnly)
+            railButton(
+                previewOnly ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                name: previewOnly ? "Show the timeline" : "Preview on the whole screen",
+                identifier: "editor.preview.full"
+            ) {
+                withAnimation(.easeInOut(duration: 0.2)) { previewOnly.toggle() }
+            }
+        }
+        .frame(width: 52)
+        .frame(maxHeight: .infinity)
+        .tint(.white)
+        .background(Theme.rail.ignoresSafeArea())
+    }
+
+    private func railButton(_ systemImage: String, name: String, identifier: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.body)
+                .frame(width: 48, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(name)
+        .accessibilityIdentifier(identifier)
+    }
+
+    /// Export, guide lines, the controls for the selected item, and every
+    /// tool. Scrolls only if an item's controls leave no room.
+    private var toolPanel: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                if model.isRecordingVoice {
+                    recordingLabel
+                } else {
+                    Text(model.project.name)
+                        .font(.footnote.weight(.semibold))
+                        .lineLimit(1)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                guideMenu
+                Button("Export") {
+                    model.pause()
+                    showExport = true
+                }
+                .font(.subheadline.weight(.semibold))
+                .buttonStyle(.borderedProminent)
+                .tint(Theme.accentStrong)
+                .disabled(!hasClips || model.isRecordingVoice)
+                .accessibilityIdentifier("editor.export")
+            }
+            .padding(.leading, 12)
+            .padding(.trailing, 8)
+            .frame(minHeight: 44)
+            .tint(.white)
+            ViewThatFits(in: .vertical) {
+                panelBody
+                ScrollView(.vertical) { panelBody }
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    private var panelBody: some View {
+        VStack(spacing: 0) {
+            inspector
+            Spacer(minLength: 0)
+            toolRow { mainTools }
+            toolRow { selectionTools }
+        }
+    }
+
     // MARK: Preview
 
     private var preview: some View {
@@ -222,46 +363,12 @@ struct EditorView: View {
 
     private var transport: some View {
         HStack(spacing: 2) {
-            Group {
-                if dynamicTypeSize.isAccessibilitySize {
-                    // Too wide for one line beside the buttons at these sizes.
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(model.playhead.timecode)
-                        Text("/ \(model.duration.timecode)")
-                    }
-                } else {
-                    Text("\(model.playhead.timecode) / \(model.duration.timecode)")
-                }
-            }
-                .font(.footnote.monospacedDigit())
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .foregroundStyle(.secondary)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Position \(model.playhead.shortLabel) of \(model.duration.shortLabel)")
-                .accessibilityIdentifier("editor.timecode")
+            timecode
             if model.isRecordingVoice {
-                Label("Recording", systemImage: "record.circle.fill")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.red)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .accessibilityIdentifier("editor.recording")
+                recordingLabel
             }
             Spacer()
-            Menu {
-                Picker("Guide lines", selection: guideBinding) {
-                    ForEach(SafeGuide.allCases) { guide in
-                        Text(guide.title).tag(guide)
-                    }
-                }
-            } label: {
-                Image(systemName: "rectangle.dashed")
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel("Guide lines")
-            .accessibilityIdentifier("editor.guide")
+            guideMenu
             Button {
                 model.undo()
             } label: {
@@ -282,20 +389,70 @@ struct EditorView: View {
             .disabled(!model.canRedo || model.isRecordingVoice)
             .accessibilityLabel("Redo")
             .accessibilityIdentifier("editor.redo")
-            Button {
-                model.togglePlayback()
-            } label: {
-                Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.title2)
-                    .frame(width: 44, height: 44)
-            }
-            .disabled(!hasClips || model.isRecordingVoice)
-            .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
-            .accessibilityIdentifier("editor.playPause")
+            playButton
         }
         .padding(.horizontal, 16)
         .frame(minHeight: 48)
         .tint(.white)
+    }
+
+    private var timecode: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                // Too wide for one line beside the buttons at these sizes.
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(model.playhead.timecode)
+                    Text("/ \(model.duration.timecode)")
+                }
+            } else {
+                Text("\(model.playhead.timecode) / \(model.duration.timecode)")
+            }
+        }
+        .font(.footnote.monospacedDigit())
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .foregroundStyle(.secondary)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Position \(model.playhead.shortLabel) of \(model.duration.shortLabel)")
+        .accessibilityIdentifier("editor.timecode")
+    }
+
+    private var recordingLabel: some View {
+        Label("Recording", systemImage: "record.circle.fill")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.red)
+            .lineLimit(1)
+            .fixedSize()
+            .accessibilityIdentifier("editor.recording")
+    }
+
+    private var guideMenu: some View {
+        Menu {
+            Picker("Guide lines", selection: guideBinding) {
+                ForEach(SafeGuide.allCases) { guide in
+                    Text(guide.title).tag(guide)
+                }
+            }
+        } label: {
+            Image(systemName: "rectangle.dashed")
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Guide lines")
+        .accessibilityIdentifier("editor.guide")
+    }
+
+    private var playButton: some View {
+        Button {
+            model.togglePlayback()
+        } label: {
+            Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
+                .font(.title2)
+                .frame(width: 44, height: 44)
+        }
+        .disabled(!hasClips || model.isRecordingVoice)
+        .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
+        .accessibilityIdentifier("editor.playPause")
     }
 
     // MARK: Inspector for the selected item
@@ -666,6 +823,35 @@ private struct ClipVolumeRow: View {
                 .font(.footnote.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(width: 48, alignment: .trailing)
+
+            // The cuts made at the playhead, one tap away.
+            Menu {
+                Button {
+                    model.removePart(.before)
+                } label: {
+                    Label("Remove what comes before the playhead", systemImage: "arrow.left.to.line")
+                }
+                .accessibilityIdentifier("editor.clip.cut.before")
+                Button {
+                    model.removePart(.after)
+                } label: {
+                    Label("Remove what comes after the playhead", systemImage: "arrow.right.to.line")
+                }
+                .accessibilityIdentifier("editor.clip.cut.after")
+                Button {
+                    model.freezeFrameAtPlayhead()
+                } label: {
+                    Label("Hold the frame at the playhead", systemImage: "pause.rectangle")
+                }
+                .accessibilityIdentifier("editor.clip.cut.freeze")
+            } label: {
+                Image(systemName: "scissors.badge.ellipsis")
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .disabled(!model.playheadIsOn(clip) || model.isRecordingVoice)
+            .accessibilityLabel("Cut at the playhead")
+            .accessibilityIdentifier("editor.clip.cut")
         }
         .padding(.horizontal, 16)
         .frame(minHeight: 44)

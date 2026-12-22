@@ -445,6 +445,29 @@ final class EditorViewModel {
         }
     }
 
+    /// Removes the part of the clip under the playhead that lies before or
+    /// after it, in one step.
+    func removePart(_ side: TimelineEditor.CutSide) {
+        pause()
+        let time = playhead.snapped(toFrameRate: project.frameRate)
+        var kept: UUID?
+        var clipStart = MediaTime.zero
+        if let index = project.timeline.clipIndex(containing: time) {
+            clipStart = project.timeline.startTime(ofClipAt: index)
+        }
+        let changed = apply { timeline in
+            kept = try TimelineEditor.removePart(side, of: time, in: &timeline)
+        }
+        if changed, let kept {
+            selection = .clip(kept)
+            if side == .before {
+                // What was under the playhead is now where the clip begins.
+                scrub(to: clipStart)
+            }
+            Haptics.tap()
+        }
+    }
+
     func deleteSelected() {
         guard let selection else { return }
         pause()

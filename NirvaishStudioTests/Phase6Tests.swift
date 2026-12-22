@@ -298,6 +298,40 @@ final class ReverseRuleTests: XCTestCase {
     }
 }
 
+// MARK: Cutting to the playhead
+
+final class CutToPlayheadTests: XCTestCase {
+    func testRemovingWhatComesBeforeKeepsTheRest() throws {
+        var timeline = try makeTimeline(of: video(10))
+        try TimelineEditor.append(TimelineEditor.makeClip(for: video(4, name: "second.mov")), to: &timeline)
+        let kept = try TimelineEditor.removePart(.before, of: MediaTime(seconds: 3), in: &timeline)
+        XCTAssertEqual(timeline.clips.count, 2)
+        XCTAssertEqual(timeline.clips[0].id, kept)
+        XCTAssertEqual(timeline.clips[0].sourceStart.seconds, 3, accuracy: 0.001)
+        XCTAssertEqual(timeline.clips[0].duration.seconds, 7, accuracy: 0.001)
+        XCTAssertEqual(timeline.duration.seconds, 11, accuracy: 0.001)
+    }
+
+    func testRemovingWhatComesAfterKeepsTheStart() throws {
+        var timeline = try makeTimeline(of: video(10))
+        try TimelineEditor.append(TimelineEditor.makeClip(for: video(4, name: "second.mov")), to: &timeline)
+        let kept = try TimelineEditor.removePart(.after, of: MediaTime(seconds: 3), in: &timeline)
+        XCTAssertEqual(timeline.clips.count, 2)
+        XCTAssertEqual(timeline.clips[0].id, kept)
+        XCTAssertEqual(timeline.clips[0].sourceStart.seconds, 0, accuracy: 0.001)
+        XCTAssertEqual(timeline.clips[0].duration.seconds, 3, accuracy: 0.001)
+        // The second clip moved up to close the gap.
+        XCTAssertEqual(timeline.startTime(ofClipAt: 1).seconds, 3, accuracy: 0.001)
+    }
+
+    func testACutTooNearTheEdgeChangesNothing() throws {
+        var timeline = try makeTimeline(of: video(10))
+        let before = timeline
+        XCTAssertThrowsError(try TimelineEditor.removePart(.before, of: .zero, in: &timeline))
+        XCTAssertEqual(timeline, before)
+    }
+}
+
 // MARK: Video on top
 
 final class VideoOverlayRuleTests: XCTestCase {

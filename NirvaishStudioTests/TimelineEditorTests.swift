@@ -37,6 +37,17 @@ final class CanvasPresetTests: XCTestCase {
         XCTAssertEqual(CanvasPreset.portrait9x16.renderSize(shortSide: 1080), PixelSize(width: 1080, height: 1920))
         XCTAssertEqual(CanvasPreset.square1x1.renderSize(shortSide: 720), PixelSize(width: 720, height: 720))
         XCTAssertEqual(CanvasPreset.portrait4x5.renderSize(shortSide: 1080), PixelSize(width: 1080, height: 1350))
+        XCTAssertEqual(CanvasPreset.portrait3x4.renderSize(shortSide: 1080), PixelSize(width: 1080, height: 1440))
+        XCTAssertEqual(CanvasPreset.landscape4x3.renderSize(shortSide: 1080), PixelSize(width: 1440, height: 1080))
+        XCTAssertEqual(CanvasPreset.cinematic21x9.renderSize(shortSide: 1080), PixelSize(width: 2520, height: 1080))
+        for preset in CanvasPreset.allCases {
+            for side in [480, 720, 1080, 2160] {
+                let size = preset.renderSize(shortSide: side)
+                XCTAssertEqual(size.width % 2, 0, "\(preset.title) at \(side)")
+                XCTAssertEqual(size.height % 2, 0, "\(preset.title) at \(side)")
+                XCTAssertEqual(min(size.width, size.height), side)
+            }
+        }
         XCTAssertEqual(CanvasPreset.landscape16x9.renderSize(shortSide: 2160), PixelSize(width: 3840, height: 2160))
     }
 
