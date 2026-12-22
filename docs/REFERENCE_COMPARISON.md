@@ -40,7 +40,7 @@ Status words: **Tested** (automated tests pass), **Built, untested by hand** (co
 | Landscape workspace | New: side strip (back, play, undo, redo), large preview, tool panel that hides, full-screen preview, full-width timeline | Panels hide but cannot be dragged to a size | Tested on small, standard and large iPhones |
 | Portrait editor | Preview, transport, timeline, selected-item controls, all ten tools on screen | None | Tested on small, standard and large iPhones |
 | Tool dock: media, layers, audio, voice, text | Add menu, Text, Voice | Camera, effects, stickers, handwriting, an AI menu are not built | Tested for what exists |
-| Timeline: main video, video on top, photos, text, audio, voice | All present, colour-coded, with pictures on clips | Time ruler and waveforms added 22 December. No lock, mute or hide per row; no vertical scrolling | Tested |
+| Timeline: main video, video on top, photos, text, audio, voice | All present, colour-coded, with pictures on clips | Time ruler and waveforms added 22 December; lock, mute and hide per row added 23 December. No vertical scrolling | Tested |
 | Timeline: zoom, scrub, drag to move, trim handles, reorder | Pinch zoom, scrub, drag titles and audio, trim handles, Earlier/Later to reorder | Ends now snap to the playhead, joins and other items while dragging (scrubbing does not snap). Clip reorder is by button, not drag | Tested (pinch never operated; snapping tested as a rule, not by dragging) |
 | Clip tools: trim, split, cuts at the playhead, freeze, duplicate, delete, extract audio, reverse, fit/fill, zoom, turn, mirror, speed, speed curve, colour, nine filters, green screen, slow move | All present | Replace media, opacity for the main clip, blending modes, masks are not built | Tested, most in the exported file |
 | Layers: position, size, angle, opacity, length, order, keyframes, duplicate, delete | All present for text, photos and video on top | Stickers, handwriting, animated PNG; alignment guides and snapping | Tested |
@@ -57,8 +57,8 @@ Project storage and format upgrades, the renderer (preview and export share one 
 
 ## 4. Order of work I recommend
 
-1. Real-iPhone testing through TestFlight. Everything above is simulator evidence. This is blocked on an Apple Developer account (see `INSTALL_ON_IPHONE.md`).
-2. Timeline depth: row lock/mute/hide. (Time ruler, snapping, waveforms and tap-the-join transitions were done on 22 December.)
+1. Real-iPhone testing through TestFlight. Everything above is simulator evidence. Build 1.0.0 (3) reached TestFlight on 23 December; it has not been installed yet.
+2. Timeline depth: done (time ruler, snapping, waveforms, tap-the-join transitions on 22 December; row lock, mute and hide on 23 December).
 3. Text: handles, ready-made animations, colour picker, title presets, more fonts.
 4. Export: bitrate, size estimate, time remaining.
 5. Audio: split, envelopes, equaliser, noise reduction.

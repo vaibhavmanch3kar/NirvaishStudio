@@ -52,7 +52,7 @@ struct TimelineStrip: View {
             }
             .frame(height: stripHeight)
         }
-        .glassBand(tint: 0.5)
+        .glassBand(tint: 0.8)
         // Nothing may be edited or scrubbed while a voice-over is recorded.
         .allowsHitTesting(!model.isRecordingVoice)
         .accessibilityElement(children: .contain)

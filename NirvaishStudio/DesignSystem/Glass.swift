@@ -147,12 +147,11 @@ extension View {
         modifier(GlassCard(cornerRadius: cornerRadius))
     }
 
-    /// The look shared by every sheet: frosted, with rounder corners.
+    /// The look shared by every sheet: rounder corners. Sheets keep the
+    /// system's solid background: a frosted one doubled the contrast
+    /// failures in Apple's accessibility audit (run 51148078100).
     func studioSheet() -> some View {
-        self
-            .scrollContentBackground(.hidden)
-            .presentationBackground(.regularMaterial)
-            .presentationCornerRadius(28)
+        presentationCornerRadius(28)
     }
 }
 
@@ -166,6 +165,7 @@ private struct GlassCard: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         content
             .background(.regularMaterial, in: shape)
+            .background(Color(uiColor: .systemBackground).opacity(0.6), in: shape)
             .overlay {
                 shape
                     .strokeBorder(

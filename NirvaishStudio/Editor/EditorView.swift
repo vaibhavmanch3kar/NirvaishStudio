@@ -211,7 +211,7 @@ struct EditorView: View {
                         toolPanel
                             .frame(width: 336)
                             .frame(maxHeight: .infinity)
-                            .glassBand(tint: 0.5, reaching: [.top, .trailing])
+                            .glassBand(tint: 0.8, reaching: [.top, .trailing])
                             .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
                     }
                 }
@@ -621,7 +621,7 @@ struct EditorView: View {
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .glassBand(tint: 0.35, reaching: .bottom)
+        .glassBand(tint: 0.7, reaching: .bottom)
     }
 
     /// One row of tools: laid out across the width when they fit, scrolling
@@ -632,7 +632,7 @@ struct EditorView: View {
             scrollingToolRow(identifier: identifier, content)
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .glassBand(tint: 0.35, reaching: .bottom)
+        .glassBand(tint: 0.7, reaching: .bottom)
     }
 
     private func toolRow<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {

@@ -4,6 +4,20 @@
 
 Written in five phases on 21 December 2026. Nothing has been published.
 
+### Glass look (23 December 2026)
+- A gradient backdrop, translucent timeline, tool rows and landscape panels, cards on the project list, gradient Export and New project buttons, a glow on the selected clip.
+- Buttons give under the finger; the landscape tool panel slides.
+- Blur is never laid over the video. Reduce Transparency, Increase Contrast and Reduce Motion are honoured.
+- Sheets keep a solid background: frosted sheets failed more contrast checks.
+
+### Timeline rows (23 December 2026)
+- Every row has a button at its left end: lock, mute, and for layer rows hide.
+- A hidden or muted row is left out of the preview and of the export, and the export sheet says so.
+- A locked row cannot be changed, and new or moved items keep off it.
+
+### TestFlight (23 December 2026)
+- The signed-build workflow archives unsigned and signs at export. Build 1.0.0 (3) was uploaded.
+
 ### Timeline (22 December 2026, after release candidate 3)
 - A time ruler above the timeline that adapts to the zoom.
 - Ends of clips, titles and sound catch on the playhead, joins and other items while dragging.
