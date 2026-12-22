@@ -8,7 +8,7 @@ The app compiles, and every automated test passes in simulators. It has **never 
 
 ## Update, 23 December 2026
 
-An Apple Developer membership now exists (team XP7ZF84FSW), the identifier `com.nirvaish.studio` is registered, the app record exists in App Store Connect and the four GitHub values are set. Run 51145765448 signed the timeline build and uploaded it: **build 1.0.0 (3) is in TestFlight** for an internal tester. The statements below about signing date from rc3. The recommendation stands: no release until a person has used it on a real iPhone, which has not happened yet.
+An Apple Developer membership now exists (team XP7ZF84FSW), the identifier `com.nirvaish.studio` is registered, the app record exists in App Store Connect and the four GitHub values are set. Run 51145765448 signed the timeline build and uploaded it: **build 1.0.0 (3) is in TestFlight** for an internal tester. Run 51178042201 uploaded build 1.0.0 (4), which adds the row controls and the glass look. The statements below about signing date from rc3. The recommendation stands: no release until a person has used it on a real iPhone, which has not happened yet.
 
 The API key must have the Admin role; App Manager cannot sign in the cloud.
 

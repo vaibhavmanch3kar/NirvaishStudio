@@ -17,7 +17,7 @@ Row lock, mute and hide, and the glass look.
 
 The run before it (51120192238, row controls only) passed 215 of 215 unit tests and failed one of 22 UI tests: the new row test scrubbed to "about 1.2 s" and expected a picture that starts at 1.0 s. Drags land about a quarter of a second short (this run aimed at 2 s and stopped at 1.75 s), so the test now aims at the middle of the time both layers share and reports the playhead if it fails. No check was removed.
 
-**Accessibility audit got worse with the glass look: 120 remarks, up from 95 in the run before it.** "Contrast failed" went from 34 to 69, mostly small grey text on frosted sheets, cards and panels. In response the sheets went back to a solid background and the panels and cards were given more of their own colour over the blur. That change has not been measured yet.
+**Accessibility audit got worse with the glass look: 120 remarks, up from 95 in the run before it.** "Contrast failed" went from 34 to 69, mostly small grey text on frosted sheets, cards and panels. In response the sheets went back to a solid background and the panels and cards were given more of their own colour over the blur. That change was measured in run 51160263205 (commit 1c2289b): 218 of 218 unit tests, 22 of 22 UI tests, layout tests 2 of 2 on the small and the large iPhone, archive made. The audit came down to 110 remarks ("Contrast failed" occurrences: 86 before the glass look, 164 with it, 130 after the change). Still failing where they passed before: the tool row labels in the editor, the timecode, the picture clip's name, the date line on project cards and three lines in Settings.
 
 Not exercised: locking an overlay or sound row by test on screen (the rules are unit-tested), Reduce Transparency, Increase Contrast and Reduce Motion (the code paths exist; no test switches them on), and how the blur costs on a real iPhone.
 
@@ -30,6 +30,8 @@ Workflow "Signed build for TestFlight", from branch `testflight` (the timeline c
 | 51128069645 | Failed at archive | Signing the archive asked for a development profile; Apple makes none for a team with no registered device. Fixed: archive unsigned, sign at export |
 | 51139001006 | Failed at signing | "Cloud signing permission error": the API key had the App Manager role. Cloud signing needs Admin |
 | 51145765448 | **Succeeded** | Archive, App Store signing and upload. Build 1.0.0 (3) processed in TestFlight and was added to an internal group |
+
+| 51178042201 | **Succeeded** | From main at 1c2289b (row controls and glass look). Archive, signing and "Upload succeeded"; build 1.0.0 (4) |
 
 No install on a real iPhone has been recorded yet.
 

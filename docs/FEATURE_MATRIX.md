@@ -96,7 +96,7 @@ Count of the 94 features below (the three platform rows aside): 32 Tested, 7 Imp
 | Beat synchronisation | Planned |  |
 | Waveform display | Tested | Loudness bars on sound clips and along the bottom of video clips that have sound. The numbers are unit-tested; the drawing is seen in a simulator screenshot. A clip playing backwards shows its bars forwards. |
 | Row lock, mute and hide | Tested | A button at the left end of each row. Hidden and muted rows are left out of preview and export; the export sheet says so. Limits: undo can reverse edits made before a lock; a row with nothing switched on still lets items drop to the lowest free row; an emptied row forgets its switches; only layer rows can be hidden. |
-| Glass look | Implemented | Backdrop, translucent panels, cards, gradient buttons, press and panel motion. Screens checked by screenshot in a simulator; contrast audit worsened and was answered with a change not yet measured; never seen on a real iPhone. |
+| Glass look | Implemented | Backdrop, translucent panels, cards, gradient buttons, press and panel motion. Screens checked by screenshot in a simulator; contrast audit went from 95 remarks to 120, then 110 after sheets were made solid, so some small grey text on glass still fails; never seen on a real iPhone. |
 | Time ruler | Tested | Marks and labels that adapt to the zoom. |
 | Snapping while dragging | Implemented | Ends catch on the playhead, joins and other items, with a guide line and a tap. The rule is unit-tested; no test drags an item onto an edge. Scrubbing does not snap; the start of a main clip snaps only to the playhead. |
 | Syncing separately recorded sound to video | Planned |  |

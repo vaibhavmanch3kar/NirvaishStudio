@@ -17,6 +17,8 @@ Every build and test below ran on a GitHub-hosted Mac (Xcode 16.4) in iPhone sim
 | Workspace and cuts | 7f56086 | 50972904046 | Compiled; 170 of 170 unit tests and 20 of 20 UI tests passed; layout tests passed on a small and a large iPhone; unsigned Release archive made |
 | Title lettering, backwards-copy fix | 31c76f3 | 50983402359 | Compiled; 174 of 174 unit tests and 20 of 20 UI tests passed; layout tests passed on a small and a large iPhone; unsigned Release archive made |
 | Row lock, mute and hide; glass look | (main, 23 December) | 51148078100 | Compiled; 218 of 218 unit tests and 22 of 22 UI tests passed; layout tests passed on a small and a large iPhone; unsigned Release archive made. The accessibility audit rose from 95 to 120 remarks; see `docs/TEST_RESULTS.md` |
+| Contrast change after the audit | 1c2289b | 51160263205 | All tests passed again (218 unit, 22 UI, layout on small and large); audit 110 remarks, still above the 95 before the glass look |
+| Signed build with row controls and glass look | 1c2289b | 51178042201 | Signed and uploaded as build 1.0.0 (4). Not yet installed on an iPhone |
 | Signed build | testflight branch | 51145765448 | Signed for the App Store and uploaded; build 1.0.0 (3) is in TestFlight. Not yet installed on an iPhone |
 | Timeline ruler, snapping, waveforms, join button | 5110e64 | 51014695801 | Compiled; 197 of 197 unit tests and 21 of 21 UI tests passed; layout tests passed on a small and a large iPhone; unsigned Release archive made. GitHub had no free Mac for the first two attempts; the third ran. |
 
