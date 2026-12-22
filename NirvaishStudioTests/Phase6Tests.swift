@@ -726,6 +726,28 @@ final class Phase6ExportTests: XCTestCase {
         XCTAssertLessThan(quiet, loud * 0.2, "the first half should now be quiet: \(quiet) against \(loud)")
     }
 
+    /// The copy once stalled about one time in four, when the file writer
+    /// was waiting for sound while the copy waited for picture. Made twelve
+    /// times here, each with a time limit far above the second or two it
+    /// should take.
+    func testABackwardsCopyWithSoundNeverStalls() async throws {
+        let source = try await makeRedThenBlue(withSound: true)
+        for round in 1...12 {
+            let output = root.appendingPathComponent("round-\(round).mov")
+            let began = Date()
+            try await VideoReverser.reverse(
+                sourceURL: source,
+                range: CMTimeRange(start: .zero, duration: CMTime(seconds: 2, preferredTimescale: 600)),
+                to: output
+            ) { _ in }
+            XCTAssertLessThan(Date().timeIntervalSince(began), 60, "round \(round) took far too long")
+            try await expectLength(of: output, 2, accuracy: 0.15)
+            let loud = try await loudness(of: output, from: 1.2, to: 1.8)
+            XCTAssertGreaterThan(loud, 0.1, "round \(round) lost its sound")
+            try? FileManager.default.removeItem(at: output)
+        }
+    }
+
     func testOnlyTheAskedPartIsTurnedRound() async throws {
         let source = try await makeRedThenBlue()
         let output = root.appendingPathComponent("part.mov")

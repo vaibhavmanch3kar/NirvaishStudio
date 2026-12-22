@@ -4,6 +4,10 @@
 
 Written in five phases on 21 December 2026. Nothing has been published.
 
+### After release candidate 2 (22 December 2026)
+- Titles: four typefaces, slanted, left/centre/right, outline, letter and line spacing.
+- Fixed: turning a clip with sound backwards could stall (seen once in four builds).
+
 ### Release candidate: layers, timing, workspace (22 December 2026)
 - Video on top of video; play backwards; hold a frame; speed that changes across a clip.
 - Cuts at the playhead; 3:4, 4:3 and 21:9 shapes.

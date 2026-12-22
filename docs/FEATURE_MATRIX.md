@@ -33,7 +33,7 @@ Count of the 94 features below (the three platform rows aside): 32 Tested, 7 Imp
 | Video layers, more than one | Tested | Any number of videos on top, each with its own place, size, angle, opacity, green screen, keyframes, volume and mute. Tested with flat-colour clips; the Photos and Files pickers that add one were never operated. |
 | Image layers | Tested | Photos above or behind the video; placement checked in exported files. |
 | Audio layers | Tested | Added sound on its own rows; heard in exported files. |
-| Text layers | Tested | Titles, including Marathi and Hindi text. |
+| Text layers | Tested | Titles, including Marathi and Hindi text. Four system typefaces, slanted, alignment, outline, letter and line spacing. No font library. |
 | Handwriting layers | Planned | Drawing with a finger or Apple's PencilKit; free to build. |
 | Trim, split (slice), duplicate, delete, reorder clips | Tested | Rules by unit test; split, trim, delete and duplicate by UI test. Reordering has not been operated. |
 | Frame-by-frame trimming | In Development | Trim is by dragging a clip's edge. There is no step-one-frame control. |

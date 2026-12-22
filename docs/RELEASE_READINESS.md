@@ -49,6 +49,8 @@ That is 170 unit, export and edge-case tests, 20 on-screen tests on the standard
 | 14 | A build waited over ten minutes because GitHub had no Mac free | Infrastructure | Cancelled and restarted; not an app fault |
 | 15 | The test of the new cut menu failed on the standard iPhone: the test tool misjudges that phone's screen width and refused to tap near the edge | Test | The test now checks the button is on screen and taps it by position |
 
+| 16 | Turning a clip with sound backwards stalled for five minutes in one build out of four: the copy waited for the file writer to take picture while the writer waited for sound | App | Fixed after rc2: sound is offered whenever the writer will take it. A new test makes the copy twelve times in a row. **rc2 itself still has this fault** |
+
 Problems 6 to 12 came from a line-by-line review of the new code, not from failing tests.
 
 ## What only a person with an iPhone can check
