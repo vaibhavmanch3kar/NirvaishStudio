@@ -2,7 +2,41 @@
 
 All results are from GitHub's hosted Mac (macos-15, Xcode 16.4) in iPhone simulators. None is from a real iPhone.
 
-## Latest: run 50882362261, commit bc5f3d5, 22 December 2026
+## Latest: run 50962980555, commit 9c1e43b (tag rc1-ios), 22 December 2026
+
+| Step | Device | Result |
+|---|---|---|
+| Build the app and tests (Debug) | iPhone Air simulator | Passed |
+| Unit, export, edge-case and speed tests | iPhone Air | 166 of 166 passed |
+| UI tests | iPhone Air | 18 of 18 passed |
+| Layout tests | iPhone SE (3rd generation) | 2 of 2 passed |
+| Layout tests | iPhone 17 Pro Max | 2 of 2 passed |
+| Release archive for a real iPhone, unsigned | generic iOS device | Archive succeeded |
+
+Release checks: app size 1,740 KB; privacy manifest present; no mention of the test hook in the app binary; version 1.0.0 (1); minimum iOS 18.0; three permission descriptions present.
+
+Sample videos, measured by macOS's own tools outside the app:
+
+| File | Length | Size | Frame rate | Sound |
+|---|---|---|---|---|
+| Marathi title, 720p | 2.00 s | 1280 x 720 | 30 | none |
+| Colour and framing, square | 6.00 s | 720 x 720 | 30 | none |
+| Animated picture | 2.00 s | 1280 x 720 | 30 | none |
+| Music dips under voice | 4.00 s | 1280 x 720 | 30 | 4.00 s |
+| Everything on, 1080p | 5.50 s | 1920 x 1080 | 30 | none |
+| Still frame (2 s clip plus 2 s still) | 4.00 s | 1280 x 720 | 30 | none |
+| Speed change | 1.87 s | 1280 x 720 | 30 | none |
+| Clip backwards | 2.00 s | 1280 x 720 | 30 | none |
+| Video on top | 3.00 s | 1280 x 720 | 30 | none |
+| Portrait, 480p | 1.00 s | 480 x 854 | 30 | none |
+
+What the pictures in those files show (colours in the right place at the right time) is checked by the export tests, which read pixels back; the table above is only the independent measurement of length, size and rate.
+
+Apple's accessibility check: 98 remarks across eight screens, mostly contrast of secondary text and text that stops growing. Listed in the run's summary; not fixed.
+
+Earlier runs of this round: 50950709309 did not compile; 50953108888 compiled with 8 unit and 1 on-screen failure (test faults, see `RELEASE_READINESS.md`); 50960379988 passed everything (164 unit, 18 on-screen); 50962980555 added the review fixes and two tests.
+
+## Phase 5: run 50882362261, commit bc5f3d5, 22 December 2026
 
 | Step | Device | Result |
 |---|---|---|

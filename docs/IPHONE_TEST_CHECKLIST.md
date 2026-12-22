@@ -62,3 +62,18 @@ iPhone model: ________  iOS version: ________  Date: ________
 - [ ] VoiceOver: every button says what it is. A clip can be trimmed from the Actions rotor.
 - [ ] Largest text size in Settings: nothing important is cut off.
 - [ ] Reduce Motion and Increase Contrast switched on: the app is still usable.
+
+## Added in the release candidate
+
+- [ ] Add a video on top from Photos. Move, pinch and turn it on the preview. Does it stay in step with the main video while playing?
+- [ ] Add a video on top that was filmed upright. Is it the right way up?
+- [ ] Play a clip backwards (a real clip with speech, 20 s or so). How long did it take? ______ s. Is the picture smooth and the sound backwards, in step?
+- [ ] Play backwards a clip filmed in HDR. Does it look different from the forward clips beside it?
+- [ ] Leave the editor while a backwards copy is being made, then come back: nothing broken, no stray clip.
+- [ ] Hold a frame on a real clip: the still is exactly the frame you saw, and stays still for its whole length.
+- [ ] Hold a frame on a screen recording: same check.
+- [ ] Speed: choose "Slow in the middle" on a clip with speech. Smooth, and the voice keeps its pitch?
+- [ ] Make captions on a clip whose speed changes: do the words appear when they are spoken?
+- [ ] Turn the phone on its side: side strip, video, tools and timeline all visible; hide the tools; preview on the whole screen; back again.
+- [ ] Select a clip, open the scissors menu: remove what comes before the playhead, then undo.
+- [ ] New project in 21:9, 4:3 and 3:4: preview and exported file have that shape.

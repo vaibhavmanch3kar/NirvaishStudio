@@ -4,6 +4,14 @@
 
 Written in five phases on 21 December 2026. Nothing has been published.
 
+### Release candidate: layers, timing, workspace (22 December 2026)
+- Video on top of video; play backwards; hold a frame; speed that changes across a clip.
+- Cuts at the playhead; 3:4, 4:3 and 21:9 shapes.
+- A workspace for the phone on its side; all tools on screen in portrait on every size.
+- Teal on midnight blue.
+- Twelve faults fixed after a review of the new code and the failed runs; see `docs/RELEASE_READINESS.md`.
+- The build keeps sample exports and measures them outside the app, makes an unsigned archive, and has a signed TestFlight workflow waiting for credentials.
+
 ### Phase 5: testing and release preparation
 - UI tests that launch the app in a simulator and use it, on three screen sizes, with screenshots.
 - Apple's automated accessibility audit on each main screen.

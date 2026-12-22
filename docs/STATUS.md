@@ -13,6 +13,7 @@ Every build and test below ran on a GitHub-hosted Mac (Xcode 16.4) in iPhone sim
 | 3 | 72adf7c | 50855824224 | Compiled; 92 of 92 tests passed |
 | 4 | 3a57e89 | 50859270882 | Compiled; 124 of 124 tests passed |
 | 5 | bc5f3d5 | 50882362261 | Compiled; 133 of 133 unit tests and 14 of 14 UI tests passed; layout tests passed on a small and a large iPhone; unsigned Release build for a real iPhone compiled |
+| Layers and timing | 9c1e43b | 50962980555 | Compiled; 166 of 166 unit tests and 18 of 18 UI tests passed; layout tests passed on a small and a large iPhone; unsigned Release archive made |
 
 Phase 5 took five pushes: one compile error, one run GitHub never gave a Mac to, then two rounds of fixes to faults the first screenshots and the accessibility audit showed. Details are in `docs/TEST_RESULTS.md`.
 
@@ -133,7 +134,8 @@ The UI tests cover part of this in a simulator. It still needs a person, ideally
 - The interface is English only. Marathi and Hindi are supported in titles, not in the app's own labels.
 - The app icon is a simple one I drew; it is a starting point, not a designed icon.
 - At the largest text size some labels are cut short (for example "Blank project" on the New project screen) and the tool labels crowd each other.
-- The tool row scrolls sideways; on a small iPhone the tools past Delete are off screen until it is scrolled.
+- Playing backwards makes an 8-bit copy (HDR is lost in that clip), up to ten minutes at a time.
+- A change of speed is 40 short steps, not a smooth curve.
 - The safe-area guide margins are my own cautious figures, not figures published by Instagram, YouTube or WhatsApp.
 
 ## GPU work: what was and was not done

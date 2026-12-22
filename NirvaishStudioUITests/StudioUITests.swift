@@ -463,7 +463,10 @@ final class EditorFlowTests: StudioUITestCase {
         all("editor.clip").firstMatch.tap()
         let cut = require("editor.clip.cut")
         XCTAssertTrue(cut.isEnabled, "the playhead is on the clip, so it can be cut there")
-        cut.tap()
+        XCTAssertTrue(screenBounds.contains(cut.frame), "the cut menu is off the screen: \(cut.frame) in \(screenBounds)")
+        // Tapped by position: on the newest iPhone the test tool believes the
+        // screen is narrower than it is, and refuses to tap near its edge.
+        cut.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         snap("53-cut-at-playhead-menu")
         app.buttons["Remove what comes before the playhead"].tap()
 

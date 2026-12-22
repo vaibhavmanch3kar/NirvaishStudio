@@ -15,7 +15,7 @@ Last updated 22 December 2026. The scope is `docs/PRODUCT_VISION.md`. This table
 
 **Nothing is Verified.** The app has never run on a real iPhone and no person has used it. "Tested" means a simulator test passed, nothing more.
 
-Count of the 94 features below: 26 Tested, 7 Implemented, 11 In Development, 50 Planned, 0 Verified, 0 Not Supported.
+Count of the 94 features below (the three platform rows aside): 32 Tested, 7 Implemented, 9 In Development, 46 Planned, 0 Verified, 0 Not Supported.
 
 ## Platforms
 
@@ -29,8 +29,8 @@ Count of the 94 features below: 26 Tested, 7 Implemented, 11 In Development, 50 
 
 | Feature | Status | What exists today |
 |---|---|---|
-| Multi-layer video editing | In Development | One main video track with layers of photos, titles and sound above it. A second video layer is not built. |
-| Video layers, more than one | Planned |  |
+| Multi-layer video editing | Tested | A main video track with videos, photos, titles and sound layered above it. Placement checked in an exported file. |
+| Video layers, more than one | Tested | Any number of videos on top, each with its own place, size, angle, opacity, green screen, keyframes, volume and mute. Tested with flat-colour clips; the Photos and Files pickers that add one were never operated. |
 | Image layers | Tested | Photos above or behind the video; placement checked in exported files. |
 | Audio layers | Tested | Added sound on its own rows; heard in exported files. |
 | Text layers | Tested | Titles, including Marathi and Hindi text. |
@@ -39,16 +39,16 @@ Count of the 94 features below: 26 Tested, 7 Implemented, 11 In Development, 50 
 | Frame-by-frame trimming | In Development | Trim is by dragging a clip's edge. There is no step-one-frame control. |
 | Merge clips into one | Planned | Clips already play back joined; there is no command that makes two clips one. |
 | Crop, resize, mirror, quarter-turn rotate | Tested | Fit or fill, zoom, offset, mirror and 90-degree turns, checked in exports. Rotation by any angle is not built for clips. |
-| Reverse video | Planned |  |
+| Reverse video | Tested | A backwards copy of the clip's part of the video is written (up to ten minutes), sound reversed too; can be turned forwards again. Exported file checked. Never tried on real phone footage or HDR video. |
 | Speed control, slow and fast motion | Tested | 0.25x to 4x, constant across the clip. Slow motion repeats frames; it does not create in-between frames. |
-| Speed ramping | Planned |  |
-| Freeze frame | Planned |  |
-| Picture-in-picture | In Development | Works with photos. Video on top of video needs the second video layer. |
+| Speed ramping | Tested | Four shapes or five points you set, 0.25x to 4x; the change is made of 40 short steps, not a perfectly smooth curve. Exported file checked. Clips with sound keep their pitch. |
+| Freeze frame | Tested | Holds the frame at the playhead for 2 s (1 to 30 s adjustable). Exported file checked. |
+| Picture-in-picture | Tested | Photos and videos on top of the main video, with keyframes. |
 | Real-time preview | Implemented | Plays in the simulator tests. Smoothness on a phone has never been measured. |
 | Video capture and recording (camera) | Planned | Only voice recording exists. |
 | Export in HD and Full HD | Tested | 480p, 720p and 1080p files written and read back in tests. |
 | Export in 4K | Implemented | The option exists; no 4K export has ever been run. |
-| Aspect ratios, frame rates, export formats | In Development | 16:9, 9:16, 1:1, 4:5; 24, 25, 30, 60 fps; H.264 and HEVC; MP4 and MOV. Tests cover H.264 MP4 only. |
+| Aspect ratios, frame rates, export formats | In Development | 16:9, 9:16, 1:1, 4:5, 3:4, 4:3, 21:9; 24, 25, 30, 60 fps; H.264 and HEVC; MP4 and MOV. Tests cover H.264 MP4 only. No custom shape. |
 | Undo and redo | Tested | 100 steps. |
 
 ## Advanced visual editing
