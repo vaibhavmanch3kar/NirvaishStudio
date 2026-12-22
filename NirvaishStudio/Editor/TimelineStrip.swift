@@ -9,8 +9,13 @@ struct TimelineStrip: View {
     let model: EditorViewModel
     /// Lower rows, for a phone on its side where height is short.
     var compact = false
+    /// The join before this clip was tapped.
+    var onJoinTap: (UUID) -> Void = { _ in }
 
     @State private var position = ScrollPosition(edge: .leading)
+    /// How far the content has been scrolled, for the ruler and the line
+    /// that shows where a dragged edge has caught.
+    @State private var offsetX: CGFloat = 0
     @State private var userIsScrolling = false
     @State private var zoomStart: CGFloat?
 
@@ -21,11 +26,31 @@ struct TimelineStrip: View {
     private var overlayLanes: Int { model.project.timeline.overlayLaneCount }
     private var audioLanes: Int { model.project.timeline.audioLaneCount }
 
+    private var rulerHeight: CGFloat { compact ? 14 : 16 }
+
     private var stripHeight: CGFloat {
-        (compact ? 22 : 32) + clipHeight + CGFloat(overlayLanes + audioLanes) * (laneHeight + laneSpacing)
+        (compact ? 16 : 24) + clipHeight + CGFloat(overlayLanes + audioLanes) * (laneHeight + laneSpacing)
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            TimelineRulerView(
+                offset: offsetX,
+                pixelsPerSecond: model.pixelsPerSecond,
+                duration: model.duration.seconds
+            )
+            .frame(height: rulerHeight)
+            rows
+                .frame(height: stripHeight)
+        }
+        .background(Theme.panel)
+        // Nothing may be edited or scrubbed while a voice-over is recorded.
+        .allowsHitTesting(!model.isRecordingVoice)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("editor.timeline")
+    }
+
+    private var rows: some View {
         GeometryReader { geometry in
             let sidePadding = geometry.size.width / 2
             let pps = model.pixelsPerSecond
@@ -50,7 +75,8 @@ struct TimelineStrip: View {
                                     onBegan: { model.beginInteractiveEdit() },
                                     onMove: { model.updateMove(.overlay(overlay.id), deltaSeconds: $0) },
                                     onTrim: { model.updateItemTrim(.overlay(overlay.id), edge: $0, deltaSeconds: $1) },
-                                    onEnded: { model.endInteractiveEdit() }
+                                    onEnded: { model.endInteractiveEdit() },
+                                    sound: nil
                                 )
                                 .offset(x: sidePadding + CGFloat(overlay.start.seconds) * pps)
                             }
@@ -64,6 +90,7 @@ struct TimelineStrip: View {
                             ClipCell(
                                 clip: clip,
                                 mediaURL: model.mediaURL(for: clip),
+                                mediaDuration: soundLength(of: clip),
                                 width: CGFloat(clip.duration.seconds) * pps,
                                 height: clipHeight,
                                 pixelsPerSecond: pps,
@@ -77,17 +104,11 @@ struct TimelineStrip: View {
                             )
                             .offset(x: sidePadding + CGFloat(model.project.timeline.startTime(ofClipAt: index).seconds) * pps)
                         }
+                        // A button on every join opens its transition.
                         ForEach(Array(model.project.timeline.clips.enumerated()), id: \.element.id) { index, clip in
-                            let overlap = model.project.timeline.overlap(beforeClipAt: index)
-                            if overlap > .zero {
-                                let start = model.project.timeline.startTime(ofClipAt: index)
-                                Image(systemName: "arrow.left.arrow.right.square.fill")
-                                    .font(.system(size: 16))
-                                    .foregroundStyle(.white, Theme.accent)
-                                    .frame(width: 20, height: 20)
-                                    .offset(x: sidePadding + CGFloat(start.seconds + overlap.seconds / 2) * pps - 10)
-                                    .allowsHitTesting(false)
-                                    .accessibilityLabel("Transition: \(clip.transitionIn?.kind.title ?? "")")
+                            if showsJoin(beforeClipAt: index, pixelsPerSecond: pps) {
+                                JoinButton(transition: clip.transitionIn) { onJoinTap(clip.id) }
+                                    .offset(x: sidePadding + joinCentre(beforeClipAt: index) * pps - 14)
                             }
                         }
                     }
@@ -109,7 +130,8 @@ struct TimelineStrip: View {
                                     onBegan: { model.beginInteractiveEdit() },
                                     onMove: { model.updateMove(.audio(audio.id), deltaSeconds: $0) },
                                     onTrim: { model.updateItemTrim(.audio(audio.id), edge: $0, deltaSeconds: $1) },
-                                    onEnded: { model.endInteractiveEdit() }
+                                    onEnded: { model.endInteractiveEdit() },
+                                    sound: sound(of: audio)
                                 )
                                 .offset(x: sidePadding + CGFloat(audio.start.seconds) * pps)
                             }
@@ -133,6 +155,7 @@ struct TimelineStrip: View {
             .onScrollGeometryChange(for: CGFloat.self) { scrollGeometry in
                 scrollGeometry.contentOffset.x
             } action: { _, offset in
+                offsetX = offset
                 guard userIsScrolling else { return }
                 model.scrub(to: MediaTime(seconds: Double(offset / model.pixelsPerSecond)))
             }
@@ -165,13 +188,52 @@ struct TimelineStrip: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
+            .overlay {
+                // Where the edge being dragged has caught.
+                if let guide = model.snapGuide {
+                    Rectangle()
+                        .fill(Theme.accent)
+                        .frame(width: 2)
+                        .offset(x: CGFloat(guide.seconds) * pps - offsetX)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
         }
-        .frame(height: stripHeight)
-        .background(Theme.panel)
-        // Nothing may be edited or scrubbed while a voice-over is recorded.
-        .allowsHitTesting(!model.isRecordingVoice)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("editor.timeline")
+    }
+
+    /// A join gets its button when both clips are wide enough to leave room
+    /// for it, and neither is selected (its trim handle sits there then).
+    private func showsJoin(beforeClipAt index: Int, pixelsPerSecond: CGFloat) -> Bool {
+        let clips = model.project.timeline.clips
+        guard index > 0, index < clips.count else { return false }
+        let before = clips[index - 1]
+        let after = clips[index]
+        if model.selection == .clip(before.id) || model.selection == .clip(after.id) { return false }
+        let narrowest = min(before.duration.seconds, after.duration.seconds) * Double(pixelsPerSecond)
+        return narrowest >= 36
+    }
+
+    /// The middle of the join before a clip, in seconds.
+    private func joinCentre(beforeClipAt index: Int) -> CGFloat {
+        let timeline = model.project.timeline
+        let start = timeline.startTime(ofClipAt: index).seconds
+        return CGFloat(start + timeline.overlap(beforeClipAt: index).seconds / 2)
+    }
+
+    /// The length of a clip's file when its sound is worth drawing.
+    private func soundLength(of clip: Clip) -> MediaTime? {
+        guard !clip.isFreezeFrame, !clip.isMuted, clip.volume > 0,
+              let file = model.mediaFile(id: clip.mediaID), file.hasAudio else { return nil }
+        return file.duration
+    }
+
+    private func sound(of audio: AudioClip) -> LaneSound? {
+        guard let file = model.mediaFile(id: audio.mediaID) else { return nil }
+        return LaneSound(
+            url: file.url, mediaDuration: file.duration,
+            sourceStart: audio.sourceStart.seconds, sourceDuration: audio.duration.seconds
+        )
     }
 
     private func toggle(_ target: EditorSelection) {
@@ -189,6 +251,14 @@ struct TimelineStrip: View {
         }
         .frame(width: width, height: rowHeight, alignment: .leading)
     }
+}
+
+/// The sound drawn inside an audio clip on its row.
+struct LaneSound {
+    let url: URL
+    let mediaDuration: MediaTime
+    let sourceStart: Double
+    let sourceDuration: Double
 }
 
 /// A title, photo or audio clip on its row. Tap to select; once selected,
@@ -209,6 +279,7 @@ private struct LaneItemCell: View {
     let onMove: (Double) -> Void
     let onTrim: (TrimEdge, Double) -> Void
     let onEnded: () -> Void
+    let sound: LaneSound?
 
     @State private var isDragging = false
 
@@ -227,7 +298,19 @@ private struct LaneItemCell: View {
         .foregroundStyle(.white)
         .padding(.horizontal, 6)
         .frame(width: max(width, 4), height: height, alignment: .leading)
-        .background(color, in: RoundedRectangle(cornerRadius: 5))
+        .background {
+            ZStack {
+                color
+                if let sound {
+                    WaveformStrip(
+                        url: sound.url, mediaDuration: sound.mediaDuration,
+                        sourceStart: sound.sourceStart, sourceDuration: sound.sourceDuration,
+                        width: max(width, 4), height: height - 6
+                    )
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 5))
+        }
         .overlay {
             RoundedRectangle(cornerRadius: 5)
                 .strokeBorder(isSelected ? Color.white : Color.black.opacity(0.4), lineWidth: isSelected ? 2 : 1)
@@ -297,6 +380,8 @@ private struct LaneItemCell: View {
 private struct ClipCell: View {
     let clip: Clip
     let mediaURL: URL?
+    /// The length of the file, when the clip has sound to draw.
+    let mediaDuration: MediaTime?
     let width: CGFloat
     let height: CGFloat
     let pixelsPerSecond: CGFloat
@@ -317,6 +402,15 @@ private struct ClipCell: View {
                     width: width,
                     height: height
                 )
+            }
+            if let mediaURL, let mediaDuration {
+                // The clip's own sound, along its lower edge.
+                WaveformStrip(
+                    url: mediaURL, mediaDuration: mediaDuration,
+                    sourceStart: clip.sourceStart.seconds, sourceDuration: clip.sourceDuration.seconds,
+                    width: max(width, 2), height: 14
+                )
+                .background(Color.black.opacity(0.35))
             }
             if width > 44 {
                 HStack(spacing: 3) {

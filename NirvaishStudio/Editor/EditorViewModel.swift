@@ -28,6 +28,8 @@ enum ImportKind {
 final class EditorViewModel {
     private(set) var project: Project
     private(set) var playhead: MediaTime = .zero
+    /// Where an edge being dragged has caught, for the line on the timeline.
+    private(set) var snapGuide: MediaTime?
     private(set) var isPlaying = false
     var selection: EditorSelection?
     /// Timeline zoom: how many points one second occupies.
@@ -605,6 +607,7 @@ final class EditorViewModel {
     }
 
     func endInteractiveEdit() {
+        snapGuide = nil
         guard let snapshot = interactiveSnapshot else { return }
         interactiveSnapshot = nil
         var finished = project.timeline
@@ -621,57 +624,137 @@ final class EditorViewModel {
         return seconds < 0 ? MediaTime(ticks: -time.ticks) : time
     }
 
+    /// How near, in time, a dragged edge must come to catch: ten points on
+    /// screen at the present zoom.
+    private var snapTolerance: MediaTime {
+        MediaTime(seconds: 10 / Double(max(pixelsPerSecond, 1)))
+    }
+
+    /// Shows where a dragged edge has caught, with a tap of the motor when
+    /// it catches somewhere new.
+    private func showSnap(_ point: MediaTime?) {
+        guard point != snapGuide else { return }
+        if point != nil {
+            Haptics.tap()
+        }
+        snapGuide = point
+    }
+
     /// Trims a main-track clip. `deltaSeconds` is how far the finger has moved
-    /// since the drag began; positive is to the right.
+    /// since the drag began; positive is to the right. The end of a clip
+    /// catches on the playhead and on the ends of titles and sounds; its
+    /// start catches on the playhead, which trims it up to there.
     func updateTrim(clipID: UUID, edge: TrimEdge, deltaSeconds: Double) {
         let delta = dragDelta(deltaSeconds)
+        let tolerance = snapTolerance
+        let playhead = self.playhead
+        var caught: MediaTime?
         updateInteractiveEdit(refreshPreview: false) { working, snapshot in
-            guard let clip = snapshot.clips.first(where: { $0.id == clipID }),
-                  let item = self.project.mediaItem(for: clip) else { return }
+            guard let index = snapshot.index(ofClip: clipID),
+                  let item = self.project.mediaItem(for: snapshot.clips[index]) else { return }
+            let clip = snapshot.clips[index]
+            let start = snapshot.startTime(ofClipAt: index)
+            let snapped: (delta: MediaTime, point: MediaTime?)
             switch edge {
             case .leading:
-                try TimelineEditor.trimLeading(clipID: clipID, by: delta, in: &working)
+                snapped = TimelineSnap.adjust(delta, edges: [start], points: [playhead], tolerance: tolerance)
+                try TimelineEditor.trimLeading(clipID: clipID, by: snapped.delta, in: &working)
             case .trailing:
-                try TimelineEditor.trimTrailing(clipID: clipID, by: delta, mediaDuration: item.duration, in: &working)
+                let points = TimelineSnap.points(in: snapshot, playhead: playhead, excluding: nil, includeClipEdges: false)
+                snapped = TimelineSnap.adjust(delta, edges: [start + clip.duration], points: points, tolerance: tolerance)
+                try TimelineEditor.trimTrailing(
+                    clipID: clipID, by: snapped.delta, mediaDuration: item.duration, in: &working
+                )
+            }
+            // The line is shown only when the clip really got there: a trim
+            // can stop short at the end of the file.
+            if let after = working.clips.first(where: { $0.id == clipID }) {
+                let wanted = edge == .leading ? MediaTime(ticks: -snapped.delta.ticks) : snapped.delta
+                if after.duration - clip.duration == wanted {
+                    caught = snapped.point
+                }
             }
         }
+        showSnap(caught)
     }
 
     /// Slides an overlay or audio clip along the timeline.
     func updateMove(_ target: EditorSelection, deltaSeconds: Double) {
         let delta = dragDelta(deltaSeconds)
+        let tolerance = snapTolerance
+        let playhead = self.playhead
+        var caught: MediaTime?
         updateInteractiveEdit(refreshPreview: false) { working, snapshot in
+            // Either end of the item can catch on the playhead, on a join
+            // between clips, or on the end of another item.
+            func snapped(_ start: MediaTime, _ end: MediaTime, id: UUID) -> (delta: MediaTime, point: MediaTime?) {
+                let points = TimelineSnap.points(in: snapshot, playhead: playhead, excluding: id, includeClipEdges: true)
+                return TimelineSnap.adjust(delta, edges: [start, end], points: points, tolerance: tolerance)
+            }
             switch target {
             case .overlay(let id):
                 guard let item = snapshot.overlays.first(where: { $0.id == id }) else { return }
-                try TimelineEditor.moveOverlay(id: id, toStart: item.start + delta, in: &working)
+                let result = snapped(item.start, item.end, id: id)
+                try TimelineEditor.moveOverlay(id: id, toStart: item.start + result.delta, in: &working)
+                if let moved = working.overlays.first(where: { $0.id == id }),
+                   moved.start == result.point || moved.end == result.point {
+                    caught = result.point
+                }
             case .audio(let id):
                 guard let item = snapshot.audioClips.first(where: { $0.id == id }) else { return }
-                try TimelineEditor.moveAudio(id: id, toStart: item.start + delta, in: &working)
+                let result = snapped(item.start, item.end, id: id)
+                try TimelineEditor.moveAudio(id: id, toStart: item.start + result.delta, in: &working)
+                if let moved = working.audioClips.first(where: { $0.id == id }),
+                   moved.start == result.point || moved.end == result.point {
+                    caught = result.point
+                }
             case .clip:
                 return
             }
         }
+        showSnap(caught)
     }
 
     /// Drags one edge of an overlay or audio clip.
     func updateItemTrim(_ target: EditorSelection, edge: TrimEdge, deltaSeconds: Double) {
         let delta = dragDelta(deltaSeconds)
+        let tolerance = snapTolerance
+        let playhead = self.playhead
+        var caught: MediaTime?
         updateInteractiveEdit(refreshPreview: false) { working, snapshot in
+            func snapped(_ start: MediaTime, _ end: MediaTime, id: UUID) -> (delta: MediaTime, point: MediaTime?) {
+                let points = TimelineSnap.points(in: snapshot, playhead: playhead, excluding: id, includeClipEdges: true)
+                return TimelineSnap.adjust(
+                    delta, edges: [edge == .leading ? start : end], points: points, tolerance: tolerance
+                )
+            }
             switch target {
             case .overlay(let id):
+                guard let overlay = snapshot.overlays.first(where: { $0.id == id }) else { return }
                 // A video on top cannot be pulled past the ends of its file.
-                let mediaID = snapshot.overlays.first { $0.id == id }?.videoMediaID
-                let length = mediaID.flatMap { self.project.mediaItem(id: $0)?.duration }
-                try TimelineEditor.trimOverlay(id: id, edge: edge, by: delta, mediaDuration: length, in: &working)
+                let length = overlay.videoMediaID.flatMap { self.project.mediaItem(id: $0)?.duration }
+                let result = snapped(overlay.start, overlay.end, id: id)
+                try TimelineEditor.trimOverlay(id: id, edge: edge, by: result.delta, mediaDuration: length, in: &working)
+                if let after = working.overlays.first(where: { $0.id == id }),
+                   (edge == .leading ? after.start : after.end) == result.point {
+                    caught = result.point
+                }
             case .audio(let id):
                 guard let clip = snapshot.audioClips.first(where: { $0.id == id }),
                       let item = self.project.mediaItem(id: clip.mediaID) else { return }
-                try TimelineEditor.trimAudio(id: id, edge: edge, by: delta, mediaDuration: item.duration, in: &working)
+                let result = snapped(clip.start, clip.end, id: id)
+                try TimelineEditor.trimAudio(
+                    id: id, edge: edge, by: result.delta, mediaDuration: item.duration, in: &working
+                )
+                if let after = working.audioClips.first(where: { $0.id == id }),
+                   (edge == .leading ? after.start : after.end) == result.point {
+                    caught = result.point
+                }
             case .clip:
                 return
             }
         }
+        showSnap(caught)
     }
 
     /// Moves and resizes an overlay on the preview. `dx` and `dy` are
@@ -987,6 +1070,34 @@ final class EditorViewModel {
             try? FileManager.default.removeItem(at: output)
             errorMessage = error.localizedDescription
         }
+    }
+
+    // MARK: Transitions on a join
+
+    /// Moves the playhead to the join before a clip, so the transition
+    /// there is what the preview shows.
+    func showJoin(beforeClip id: UUID) {
+        guard let index = project.timeline.index(ofClip: id) else { return }
+        pause()
+        scrub(to: project.timeline.startTime(ofClipAt: index))
+    }
+
+    /// Applies a transition while its sheet is open.
+    func updateTransitionDraft(clipID: UUID, transition: ClipTransition?) {
+        updateInteractiveEdit(refreshPreview: true) { working, _ in
+            try TimelineEditor.setTransition(clipID: clipID, transition: transition, in: &working)
+        }
+    }
+
+    /// Puts one transition on every join, or removes them all.
+    func setTransitionOnEveryJoin(_ transition: ClipTransition?) {
+        apply { try TimelineEditor.setTransitionOnEveryJoin(transition, in: &$0) }
+    }
+
+    /// The file behind a piece of media, and how long it is.
+    func mediaFile(id: UUID) -> (url: URL, duration: MediaTime, hasAudio: Bool)? {
+        guard let item = project.mediaItem(id: id) else { return nil }
+        return (mediaDirectory.appendingPathComponent(item.fileName), item.duration, item.hasAudio)
     }
 
     /// Whether the clip has a clip before it, and so can have a transition.

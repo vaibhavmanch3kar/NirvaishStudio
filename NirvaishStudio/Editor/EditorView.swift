@@ -54,6 +54,7 @@ struct EditorView: View {
     @State private var showExport = false
     @State private var editingOverlay: Overlay?
     @State private var editingClip: Clip?
+    @State private var editingJoin: JoinTarget?
     @State private var showCaptions = false
 
     private var hasClips: Bool { model.hasClips }
@@ -83,7 +84,7 @@ struct EditorView: View {
                     .frame(maxWidth: .infinity)
                     VStack(spacing: 0) {
                         transport
-                        TimelineStrip(model: model)
+                        TimelineStrip(model: model, onJoinTap: { editingJoin = JoinTarget(id: $0) })
                         inspector
                         fittedToolRow(identifier: "editor.tools") { mainTools }
                     }
@@ -94,7 +95,7 @@ struct EditorView: View {
                     preview
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     transport
-                    TimelineStrip(model: model)
+                    TimelineStrip(model: model, onJoinTap: { editingJoin = JoinTarget(id: $0) })
                     inspector
                     tools
                 }
@@ -161,6 +162,9 @@ struct EditorView: View {
         .sheet(item: $editingClip) { clip in
             ClipToolsSheet(model: model, clip: clip)
         }
+        .sheet(item: $editingJoin) { join in
+            TransitionSheet(model: model, clipID: join.id)
+        }
         .sheet(isPresented: $showCaptions) {
             CaptionSheet(model: model)
         }
@@ -205,7 +209,7 @@ struct EditorView: View {
                     }
                 }
                 if !previewOnly {
-                    TimelineStrip(model: model, compact: true)
+                    TimelineStrip(model: model, compact: true, onJoinTap: { editingJoin = JoinTarget(id: $0) })
                         .overlay(alignment: .topLeading) {
                             timecode
                                 .padding(.horizontal, 8)

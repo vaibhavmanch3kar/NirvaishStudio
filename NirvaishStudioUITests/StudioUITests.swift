@@ -342,6 +342,34 @@ final class EditorFlowTests: StudioUITestCase {
         wait("Undo should give the length back") { self.timecode() == before }
     }
 
+    func testSetATransitionByTappingTheJoin() {
+        launch()
+        openDemo()
+        require("editor.ruler")
+        // Brings the join between the two clips towards the middle.
+        scrubForward(seconds: 1.2)
+        let join = require("editor.join")
+        XCTAssertEqual(all("editor.join").count, 1, "two clips have one join")
+        XCTAssertEqual(join.label, "Add a transition")
+        XCTAssertTrue(screenBounds.contains(join.frame), "the join button is off the screen: \(join.frame)")
+        snap("40-timeline-ruler-and-join")
+
+        join.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let wipe = require("transition.kind.wipe")
+        XCTAssertFalse(element("transition.duration").exists, "no length to set before a kind is chosen")
+        wipe.tap()
+        reveal("transition.duration")
+        // One join only, so there is nothing to copy it to.
+        XCTAssertFalse(element("transition.applyAll").exists)
+        snap("41-transition-sheet")
+        element("transition.done").tap()
+
+        wait("the join should show its transition") { self.element("editor.join").label.hasPrefix("Transition:") }
+        snap("42-join-with-transition")
+        element("editor.undo").tap()
+        wait("Undo should take the transition away") { self.element("editor.join").label == "Add a transition" }
+    }
+
     func testPlaybackMovesThePlayhead() {
         launch()
         openDemo()
