@@ -6,6 +6,7 @@ struct NewProjectSheet: View {
     let onCreate: (String, CanvasPreset, Int, CreatorPreset?) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var name = ""
     @State private var canvas: CanvasPreset = .portrait9x16
     @State private var frameRate = 30
@@ -23,13 +24,17 @@ struct NewProjectSheet: View {
                 }
 
                 Section {
-                    Picker("Start from", selection: $presetID) {
-                        Text("Blank project").tag("")
-                        ForEach(CreatorPreset.all) { preset in
-                            Text(preset.title).tag(preset.id)
+                    if dynamicTypeSize.isAccessibilitySize {
+                        // Side by side, the chosen name is cut short at
+                        // these text sizes, so it goes on a line of its own.
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Start from")
+                            presetPicker
+                                .labelsHidden()
                         }
+                    } else {
+                        presetPicker
                     }
-                    .accessibilityIdentifier("newProject.preset")
                 } header: {
                     Text("Preset")
                 } footer: {
@@ -95,6 +100,18 @@ struct NewProjectSheet: View {
                 }
             }
         }
+    }
+}
+
+extension NewProjectSheet {
+    fileprivate var presetPicker: some View {
+        Picker("Start from", selection: $presetID) {
+            Text("Blank project").tag("")
+            ForEach(CreatorPreset.all) { preset in
+                Text(preset.title).tag(preset.id)
+            }
+        }
+        .accessibilityIdentifier("newProject.preset")
     }
 }
 

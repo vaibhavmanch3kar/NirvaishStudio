@@ -39,6 +39,7 @@ struct EditorView: View {
     let model: EditorViewModel
 
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
     @State private var showPhotoPicker = false
     @State private var showFilePicker = false
@@ -64,14 +65,20 @@ struct EditorView: View {
         Group {
             if verticalSizeClass == .compact {
                 // Landscape phone: preview on the left, controls on the right.
+                // There is no height for two rows of tools on one side, so
+                // the tools for the selected item sit under the preview.
                 HStack(spacing: 0) {
-                    preview
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    VStack(spacing: 0) {
+                        preview
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        fittedToolRow(identifier: "editor.tools.selection") { selectionTools }
+                    }
+                    .frame(maxWidth: .infinity)
                     VStack(spacing: 0) {
                         transport
                         TimelineStrip(model: model)
                         inspector
-                        tools
+                        fittedToolRow(identifier: "editor.tools") { mainTools }
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -215,11 +222,22 @@ struct EditorView: View {
 
     private var transport: some View {
         HStack(spacing: 2) {
-            Text("\(model.playhead.timecode) / \(model.duration.timecode)")
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    // Too wide for one line beside the buttons at these sizes.
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(model.playhead.timecode)
+                        Text("/ \(model.duration.timecode)")
+                    }
+                } else {
+                    Text("\(model.playhead.timecode) / \(model.duration.timecode)")
+                }
+            }
                 .font(.footnote.monospacedDigit())
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .foregroundStyle(.secondary)
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Position \(model.playhead.shortLabel) of \(model.duration.shortLabel)")
                 .accessibilityIdentifier("editor.timecode")
             if model.isRecordingVoice {
@@ -276,7 +294,7 @@ struct EditorView: View {
             .accessibilityIdentifier("editor.playPause")
         }
         .padding(.horizontal, 16)
-        .frame(height: 48)
+        .frame(minHeight: 48)
         .tint(.white)
     }
 
@@ -355,52 +373,108 @@ struct EditorView: View {
 
     // MARK: Tools
 
+    /// Tools that add to the project or cut it.
+    @ViewBuilder
+    private var mainTools: some View {
+        addMenu {
+            ToolLabel(title: "Add", systemImage: "plus.rectangle.on.rectangle")
+        }
+        .accessibilityIdentifier("editor.tool.add")
+        .disabled(busy)
+
+        ToolButton(title: "Text", systemImage: "textformat", identifier: "editor.tool.text", disabled: !hasClips || busy) {
+            addText()
+        }
+        ToolButton(
+            title: model.isRecordingVoice ? "Stop" : "Voice",
+            systemImage: model.isRecordingVoice ? "stop.circle.fill" : "mic",
+            identifier: "editor.tool.voice",
+            disabled: !hasClips || model.isImporting
+        ) {
+            model.toggleVoiceOver()
+        }
+        ToolButton(title: "Split", systemImage: "scissors", identifier: "editor.tool.split", disabled: !hasClips || busy) {
+            model.splitAtPlayhead()
+        }
+        ToolButton(title: "Delete", systemImage: "trash", identifier: "editor.tool.delete", disabled: model.selection == nil || busy) {
+            model.deleteSelected()
+        }
+    }
+
+    /// Tools that work on the selected item.
+    @ViewBuilder
+    private var selectionTools: some View {
+        ToolButton(title: "Adjust", systemImage: "slider.horizontal.3", identifier: "editor.tool.adjust", disabled: model.selectedClip == nil || busy) {
+            model.pause()
+            editingClip = model.selectedClip
+        }
+        soundMenu
+        ToolButton(title: "Duplicate", systemImage: "plus.square.on.square", identifier: "editor.tool.duplicate", disabled: model.selection == nil || busy) {
+            model.duplicateSelected()
+        }
+        ToolButton(title: "Earlier", systemImage: "arrow.left.to.line", identifier: "editor.tool.moveEarlier", disabled: !model.canMoveSelected(by: -1) || busy) {
+            model.moveSelected(by: -1)
+        }
+        ToolButton(title: "Later", systemImage: "arrow.right.to.line", identifier: "editor.tool.moveLater", disabled: !model.canMoveSelected(by: 1) || busy) {
+            model.moveSelected(by: 1)
+        }
+    }
+
+    /// The tools in portrait. Every tool is on screen without scrolling: in
+    /// one row where the screen is wide enough, otherwise in two. At the
+    /// accessibility text sizes two rows would leave no room for the video,
+    /// so there the tools are one row that scrolls.
     private var tools: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 4) {
-                addMenu {
-                    ToolLabel(title: "Add", systemImage: "plus.rectangle.on.rectangle")
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                scrollingToolRow(identifier: "editor.tools") {
+                    mainTools
+                    selectionTools
                 }
-                .accessibilityIdentifier("editor.tool.add")
-
-                .disabled(busy)
-
-                ToolButton(title: "Text", systemImage: "textformat", identifier: "editor.tool.text", disabled: !hasClips || busy) {
-                    addText()
-                }
-                ToolButton(
-                    title: model.isRecordingVoice ? "Stop" : "Voice",
-                    systemImage: model.isRecordingVoice ? "stop.circle.fill" : "mic",
-                    identifier: "editor.tool.voice",
-                    disabled: !hasClips || model.isImporting
-                ) {
-                    model.toggleVoiceOver()
-                }
-                ToolButton(title: "Split", systemImage: "scissors", identifier: "editor.tool.split", disabled: !hasClips || busy) {
-                    model.splitAtPlayhead()
-                }
-                ToolButton(title: "Delete", systemImage: "trash", identifier: "editor.tool.delete", disabled: model.selection == nil || busy) {
-                    model.deleteSelected()
-                }
-                ToolButton(title: "Adjust", systemImage: "slider.horizontal.3", identifier: "editor.tool.adjust", disabled: model.selectedClip == nil || busy) {
-                    model.pause()
-                    editingClip = model.selectedClip
-                }
-                soundMenu
-                ToolButton(title: "Duplicate", systemImage: "plus.square.on.square", identifier: "editor.tool.duplicate", disabled: model.selection == nil || busy) {
-                    model.duplicateSelected()
-                }
-                ToolButton(title: "Earlier", systemImage: "arrow.left.to.line", identifier: "editor.tool.moveEarlier", disabled: !model.canMoveSelected(by: -1) || busy) {
-                    model.moveSelected(by: -1)
-                }
-                ToolButton(title: "Later", systemImage: "arrow.right.to.line", identifier: "editor.tool.moveLater", disabled: !model.canMoveSelected(by: 1) || busy) {
-                    model.moveSelected(by: 1)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    toolRow {
+                        mainTools
+                        selectionTools
+                    }
+                    VStack(spacing: 0) {
+                        toolRow { mainTools }
+                        toolRow { selectionTools }
+                    }
+                    scrollingToolRow(identifier: "editor.tools") {
+                        mainTools
+                        selectionTools
+                    }
                 }
             }
-            .padding(.horizontal, 8)
         }
-        .frame(height: 64)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .background(Theme.editorBackground)
+    }
+
+    /// One row of tools: laid out across the width when they fit, scrolling
+    /// when they do not.
+    private func fittedToolRow<Content: View>(identifier: String, @ViewBuilder _ content: () -> Content) -> some View {
+        ViewThatFits(in: .horizontal) {
+            toolRow(content)
+            scrollingToolRow(identifier: identifier, content)
+        }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .background(Theme.editorBackground)
+    }
+
+    private func toolRow<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        HStack(spacing: 4) {
+            content()
+        }
+        .padding(.horizontal, 8)
+        .frame(minHeight: 60)
+    }
+
+    private func scrollingToolRow<Content: View>(identifier: String, @ViewBuilder _ content: () -> Content) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            toolRow(content)
+        }
         .overlay(alignment: .trailing) {
             // A fade at the edge shows that the row scrolls to more tools.
             LinearGradient(
@@ -411,7 +485,7 @@ struct EditorView: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
-        .accessibilityIdentifier("editor.tools")
+        .accessibilityIdentifier(identifier)
     }
 
     /// Tools that work on the sound of the selected clip.
@@ -717,9 +791,17 @@ private struct ToolLabel: View {
                 .frame(height: 24)
             Text(title)
                 .font(.caption2)
+                .lineLimit(1)
         }
-        .frame(minWidth: 60, minHeight: 52)
+        // The padding keeps neighbouring names apart at large text sizes.
+        .padding(.horizontal, 5)
+        .frame(minWidth: 60, maxWidth: .infinity, minHeight: 52)
         .contentShape(Rectangle())
+        // The tool names stop growing at a point; pressing and holding a tool
+        // shows its name large for people who use the biggest sizes.
+        .accessibilityShowsLargeContentViewer {
+            Label(title, systemImage: systemImage)
+        }
     }
 }
 

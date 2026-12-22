@@ -67,9 +67,17 @@ class StudioUITestCase: XCTestCase {
     /// Taps a tool in the row under the timeline, scrolling the row first if
     /// the tool is off the edge of the screen.
     func tapTool(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
+        scrollToolOntoScreen(identifier, file: file, line: line)
+        element(identifier).tap()
+    }
+
+    func scrollToolOntoScreen(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
         let tool = element(identifier)
         XCTAssertTrue(tool.waitForExistence(timeout: 10), "\(identifier) is missing", file: file, line: line)
-        let row = element("editor.tools")
+        // In landscape the tools for the selected item are a row of their own.
+        let selectionRow = element("editor.tools.selection")
+        let row = StudioUITestCase.selectionTools.contains(identifier) && selectionRow.exists
+            ? selectionRow : element("editor.tools")
         // Compared by position: asking whether an off-screen button can be
         // tapped is itself reported as a failure.
         let screen = app.frame
@@ -82,7 +90,31 @@ class StudioUITestCase: XCTestCase {
             }
             tries += 1
         }
-        tool.tap()
+    }
+
+    static let mainTools = [
+        "editor.tool.add", "editor.tool.text", "editor.tool.voice", "editor.tool.split", "editor.tool.delete",
+    ]
+    static let selectionTools = [
+        "editor.tool.adjust", "editor.tool.sound", "editor.tool.duplicate", "editor.tool.moveEarlier", "editor.tool.moveLater",
+    ]
+
+    /// Fails for every tool that is not wholly on the screen as it stands,
+    /// without any scrolling.
+    func assertEveryToolIsOnScreen(_ when: String, file: StaticString = #filePath, line: UInt = #line) {
+        let screen = app.frame
+        for identifier in StudioUITestCase.mainTools + StudioUITestCase.selectionTools {
+            let tool = element(identifier)
+            guard tool.exists else {
+                XCTFail("\(identifier) is missing \(when)", file: file, line: line)
+                continue
+            }
+            XCTAssertTrue(
+                screen.contains(tool.frame),
+                "\(identifier) is off the screen \(when): \(tool.frame) in \(screen)",
+                file: file, line: line
+            )
+        }
     }
 
     func timecode() -> String {
@@ -120,6 +152,7 @@ final class LayoutTests: StudioUITestCase {
         XCTAssertTrue(element("home.newProject").waitForExistence(timeout: 30))
         openDemo()
         snap("01-editor-portrait")
+        assertEveryToolIsOnScreen("in portrait")
 
         for identifier in ["editor.playPause", "editor.export", "editor.tool.add", "editor.undo"] {
             XCTAssertTrue(element(identifier).isHittable, "\(identifier) cannot be tapped in portrait")
@@ -145,6 +178,7 @@ final class LayoutTests: StudioUITestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         Thread.sleep(forTimeInterval: 1.5)
         snap("05-editor-landscape")
+        assertEveryToolIsOnScreen("in landscape")
         for identifier in ["editor.playPause", "editor.tool.add"] {
             XCTAssertTrue(element(identifier).isHittable, "\(identifier) cannot be tapped in landscape")
         }
@@ -179,6 +213,14 @@ final class LayoutTests: StudioUITestCase {
         for identifier in ["editor.playPause", "editor.export", "editor.tool.add"] {
             XCTAssertTrue(element(identifier).isHittable, "\(identifier) cannot be tapped with large text")
         }
+        // With large text the tools are one scrolling row: the last tool has
+        // to come onto the screen when the row is scrolled.
+        scrollToolOntoScreen("editor.tool.moveLater")
+        XCTAssertTrue(
+            app.frame.contains(element("editor.tool.moveLater").frame),
+            "the last tool cannot be scrolled onto the screen with large text"
+        )
+        snap("09b-editor-large-text-tools-scrolled")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         require("home.project.Demo")
         snap("10-home-large-text-light")

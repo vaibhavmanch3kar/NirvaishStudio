@@ -215,7 +215,12 @@ private struct ProjectCard: View {
     let summary: ProjectSummary
 
     @Environment(ProjectStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var thumbnail: UIImage?
+
+    /// At the accessibility text sizes the name and date wrap instead of
+    /// being cut short.
+    private var textLines: Int { dynamicTypeSize.isAccessibilitySize ? 3 : 1 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -249,11 +254,11 @@ private struct ProjectCard: View {
 
             Text(summary.name)
                 .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
+                .lineLimit(textLines)
             Text("\(summary.canvas.title) · \(summary.modifiedAt.formatted(date: .abbreviated, time: .omitted))")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .lineLimit(textLines)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(summary.name), \(summary.canvas.title), \(summary.clipCount) clips")
