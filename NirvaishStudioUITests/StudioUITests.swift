@@ -388,9 +388,16 @@ final class EditorFlowTests: StudioUITestCase {
             XCTAssertTrue(header.label.hasSuffix("nothing switched on"), "\(key) starts as: \(header.label)")
             XCTAssertTrue(screenBounds.contains(header.frame), "\(key) button is off the screen: \(header.frame)")
         }
-        // Both the title and the picture are showing here, and the join is in view.
-        scrubForward(seconds: 1.2)
-        wait("both layers should be touchable on the preview") { self.all("editor.preview.overlay").count == 2 }
+        // The title shows from 0.5 s to 3.5 s and the picture from 1 s to 4 s.
+        // A drag is only roughly as long as asked, so aim for the middle of
+        // the time they share, not just past its start (run 51120192238
+        // aimed at 1.2 s and did not find both).
+        scrubForward(seconds: 2)
+        wait("the preview should settle on both layers") { self.all("editor.preview.overlay").count == 2 }
+        XCTAssertEqual(
+            all("editor.preview.overlay").count, 2,
+            "touch areas on the preview with the playhead at \(timecode())"
+        )
         XCTAssertEqual(all("editor.join").count, 1)
 
         // Hide the title's row: it leaves the picture.
