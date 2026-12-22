@@ -2,6 +2,8 @@
 
 Last updated 22 December 2026.
 
+**The full guide, with the testing checklist, troubleshooting and how to update without losing projects, is `IPHONE_INSTALL_AND_TEST_GUIDE.md`.** This page is the short version.
+
 ## Where things stand
 
 The app builds and its tests pass on a rented Mac at GitHub, in iPhone simulators. **It cannot be put on a real iPhone yet, because an iPhone only runs apps that Apple has signed for a known developer, and this project has no Apple Developer account.** No file in this repository can be installed on a phone. The "unsigned archive" the build produces proves the app compiles for a real iPhone; a phone will refuse it.
