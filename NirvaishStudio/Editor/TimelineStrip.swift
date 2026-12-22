@@ -38,7 +38,7 @@ struct TimelineStrip: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                Theme.rail.frame(width: headerWidth)
+                Theme.rail.opacity(0.55).frame(width: headerWidth)
                 TimelineRulerView(
                     offset: offsetX,
                     pixelsPerSecond: model.pixelsPerSecond,
@@ -52,7 +52,7 @@ struct TimelineStrip: View {
             }
             .frame(height: stripHeight)
         }
-        .background(Theme.panel)
+        .glassBand(tint: 0.5)
         // Nothing may be edited or scrubbed while a voice-over is recorded.
         .allowsHitTesting(!model.isRecordingVoice)
         .accessibilityElement(children: .contain)
@@ -80,7 +80,7 @@ struct TimelineStrip: View {
         }
         .frame(width: headerWidth)
         .frame(maxHeight: .infinity)
-        .background(Theme.rail)
+        .background(Theme.rail.opacity(0.55))
     }
 
     private var rows: some View {
@@ -483,6 +483,9 @@ private struct ClipCell: View {
         .overlay {
             RoundedRectangle(cornerRadius: 6)
                 .strokeBorder(isSelected ? Theme.accent : Color.black.opacity(0.6), lineWidth: isSelected ? 3 : 1)
+                // A soft glow marks the selected clip. Only the outline
+                // casts it, so the pictures inside are not redrawn for it.
+                .shadow(color: isSelected ? Theme.accent.opacity(0.7) : .clear, radius: isSelected ? 5 : 0)
         }
         .overlay(alignment: .leading) {
             if isSelected {

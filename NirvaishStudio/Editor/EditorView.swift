@@ -41,6 +41,7 @@ struct EditorView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dismiss) private var dismiss
     /// The landscape workspace: whether the tool panel is shown, and whether
     /// the preview has the whole screen.
@@ -101,11 +102,11 @@ struct EditorView: View {
                 }
             }
         }
-        .background(Theme.editorBackground.ignoresSafeArea())
+        .background(StudioBackdrop(alwaysDark: true))
         .environment(\.colorScheme, .dark)
         .navigationTitle(model.project.name)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Theme.editorBackground, for: .navigationBar)
+        .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         // On its side the phone has no height to spare for a title bar: the
@@ -155,18 +156,23 @@ struct EditorView: View {
         }
         .sheet(isPresented: $showExport) {
             ExportSheet(project: model.project, mediaDirectory: model.mediaDirectory)
+                .studioSheet()
         }
         .sheet(item: $editingOverlay) { overlay in
             OverlayEditorSheet(model: model, overlay: overlay)
+                .studioSheet()
         }
         .sheet(item: $editingClip) { clip in
             ClipToolsSheet(model: model, clip: clip)
+                .studioSheet()
         }
         .sheet(item: $editingJoin) { join in
             TransitionSheet(model: model, clipID: join.id)
+                .studioSheet()
         }
         .sheet(isPresented: $showCaptions) {
             CaptionSheet(model: model)
+                .studioSheet()
         }
         .alert("Please note", isPresented: errorBinding) {
             Button("OK", role: .cancel) { model.errorMessage = nil }
@@ -205,7 +211,8 @@ struct EditorView: View {
                         toolPanel
                             .frame(width: 336)
                             .frame(maxHeight: .infinity)
-                            .background(Theme.panel)
+                            .glassBand(tint: 0.5, reaching: [.top, .trailing])
+                            .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
                     }
                 }
                 if !previewOnly {
@@ -242,7 +249,7 @@ struct EditorView: View {
                 name: showPanel ? "Hide the tools" : "Show the tools",
                 identifier: "editor.panel.toggle"
             ) {
-                withAnimation(.easeInOut(duration: 0.2)) { showPanel.toggle() }
+                withAnimation(Theme.motion(reduced: reduceMotion)) { showPanel.toggle() }
             }
             .disabled(previewOnly)
             railButton(
@@ -250,13 +257,13 @@ struct EditorView: View {
                 name: previewOnly ? "Show the timeline" : "Preview on the whole screen",
                 identifier: "editor.preview.full"
             ) {
-                withAnimation(.easeInOut(duration: 0.2)) { previewOnly.toggle() }
+                withAnimation(Theme.motion(reduced: reduceMotion)) { previewOnly.toggle() }
             }
         }
         .frame(width: 52)
         .frame(maxHeight: .infinity)
         .tint(.white)
-        .background(Theme.rail.ignoresSafeArea())
+        .glassBand(tint: 0.6, reaching: .all)
     }
 
     private func railButton(_ systemImage: String, name: String, identifier: String, action: @escaping () -> Void) -> some View {
@@ -266,6 +273,7 @@ struct EditorView: View {
                 .frame(width: 48, height: 44)
                 .contentShape(Rectangle())
         }
+        .buttonStyle(PressableStyle())
         .accessibilityLabel(name)
         .accessibilityIdentifier(identifier)
     }
@@ -289,9 +297,8 @@ struct EditorView: View {
                     model.pause()
                     showExport = true
                 }
-                .font(.subheadline.weight(.semibold))
-                .buttonStyle(.borderedProminent)
-                .tint(Theme.accentStrong)
+                .font(.subheadline)
+                .buttonStyle(PrimaryGlassButtonStyle())
                 .disabled(!hasClips || model.isRecordingVoice)
                 .accessibilityIdentifier("editor.export")
             }
@@ -453,8 +460,11 @@ struct EditorView: View {
         } label: {
             Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
                 .font(.title2)
+                .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                 .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
+        .buttonStyle(PressableStyle())
         .disabled(!hasClips || model.isRecordingVoice)
         .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
         .accessibilityIdentifier("editor.playPause")
@@ -611,7 +621,7 @@ struct EditorView: View {
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .background(Theme.editorBackground)
+        .glassBand(tint: 0.35, reaching: .bottom)
     }
 
     /// One row of tools: laid out across the width when they fit, scrolling
@@ -622,7 +632,7 @@ struct EditorView: View {
             scrollingToolRow(identifier: identifier, content)
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .background(Theme.editorBackground)
+        .glassBand(tint: 0.35, reaching: .bottom)
     }
 
     private func toolRow<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -640,7 +650,7 @@ struct EditorView: View {
         .overlay(alignment: .trailing) {
             // A fade at the edge shows that the row scrolls to more tools.
             LinearGradient(
-                colors: [Theme.editorBackground.opacity(0), Theme.editorBackground],
+                colors: [Theme.rail.opacity(0), Theme.rail.opacity(0.9)],
                 startPoint: .leading, endPoint: .trailing
             )
             .frame(width: 28)
@@ -779,7 +789,7 @@ struct EditorView: View {
                     .font(.footnote)
             }
             .padding(24)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.cornerRadius))
+            .glass(RoundedRectangle(cornerRadius: 20, style: .continuous), tint: 0.5)
         }
         .accessibilityIdentifier("editor.importing")
     }
@@ -1019,6 +1029,7 @@ private struct ToolButton: View {
         Button(action: action) {
             ToolLabel(title: title, systemImage: systemImage)
         }
+        .buttonStyle(PressableStyle())
         .disabled(disabled)
         .tint(.white)
         .accessibilityIdentifier(identifier)

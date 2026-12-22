@@ -47,6 +47,7 @@ struct ProjectListView: View {
     var body: some View {
         NavigationStack(path: $path) {
             content
+                .background(StudioBackdrop())
                 .navigationTitle("Nirvaish Studio")
                 .navigationDestination(for: UUID.self) { id in
                     EditorScreen(projectID: id)
@@ -94,9 +95,11 @@ struct ProjectListView: View {
                     errorMessage = error.localizedDescription
                 }
             }
+            .studioSheet()
         }
         .sheet(isPresented: $showSettings) {
             SettingsView()
+                .studioSheet()
         }
         .alert("Rename project", isPresented: renameBinding) {
             TextField("Name", text: $renameText)
@@ -142,8 +145,7 @@ struct ProjectListView: View {
                 Text("Create a project, add your videos, then trim, split and export.")
             } actions: {
                 Button("New project") { showNewProject = true }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Theme.accentStrong)
+                    .buttonStyle(PrimaryGlassButtonStyle())
                     .accessibilityIdentifier("home.empty.newProject")
             }
         } else if visibleProjects.isEmpty {
@@ -163,7 +165,7 @@ struct ProjectListView: View {
                         } label: {
                             ProjectCard(summary: summary)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressableStyle(tinted: false))
                         .accessibilityIdentifier("home.project.\(summary.name)")
                         .contextMenu {
                             Button {
@@ -260,6 +262,9 @@ private struct ProjectCard: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(textLines)
         }
+        .padding(8)
+        .glassCard()
+        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(summary.name), \(summary.canvas.title), \(summary.clipCount) clips")
         .task(id: "\(summary.modifiedAt.timeIntervalSince1970)-\(store.thumbnailVersion)") {

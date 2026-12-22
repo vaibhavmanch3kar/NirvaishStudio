@@ -192,9 +192,9 @@ struct ExportSheet: View {
             } label: {
                 Label("Export video", systemImage: "square.and.arrow.up")
                     .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.accentStrong)
+            .buttonStyle(PrimaryGlassButtonStyle())
             .listRowBackground(Color.clear)
             .accessibilityIdentifier("export.start")
         }
