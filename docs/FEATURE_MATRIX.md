@@ -63,7 +63,7 @@ Count of the 94 features below (the three platform rows aside): 32 Tested, 7 Imp
 | Colour grading | In Development | The seven adjustments only. No wheels, curves or scopes. |
 | Video filters | Tested | Nine filters. |
 | Video effects (blur, glitch and the like) | Planned |  |
-| Animated transitions | Tested | Six: crossfade, through black, through white, slide, wipe, zoom. |
+| Animated transitions | Tested | Six: crossfade, through black, through white, slide, wipe, zoom. Set from a button on the join between two clips; "Use on every join" is tested in the editing code but its button has not been pressed in a UI test. |
 | 3D transitions | Planned |  |
 | Clip graphics | Planned |  |
 | Animated PNG support | Planned |  |
@@ -94,7 +94,9 @@ Count of the 94 features below (the three platform rows aside): 32 Tested, 7 Imp
 | Noise reduction | Planned |  |
 | Voice enhancement | Planned |  |
 | Beat synchronisation | Planned |  |
-| Waveform display | Planned | Sound clips show a name, not a waveform. |
+| Waveform display | Tested | Loudness bars on sound clips and along the bottom of video clips that have sound. The numbers are unit-tested; the drawing is seen in a simulator screenshot. A clip playing backwards shows its bars forwards. |
+| Time ruler | Tested | Marks and labels that adapt to the zoom. |
+| Snapping while dragging | Implemented | Ends catch on the playhead, joins and other items, with a guide line and a tap. The rule is unit-tested; no test drags an item onto an edge. Scrubbing does not snap; the start of a main clip snaps only to the playhead. |
 | Syncing separately recorded sound to video | Planned |  |
 
 ## AI-assisted features

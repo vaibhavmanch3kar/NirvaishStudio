@@ -2,7 +2,26 @@
 
 All results are from GitHub's hosted Mac (macos-15, Xcode 16.4) in iPhone simulators. None is from a real iPhone.
 
-## Latest: run 50983402359, commit 31c76f3 (tag rc3-ios), 22 December 2026
+## Latest: run 51014695801, commit 5110e64 (after rc3), 22 December 2026
+
+Timeline work: time ruler, snapping, waveforms, a transition button on every join.
+
+| Step | Device | Result |
+|---|---|---|
+| Build the app and tests (Debug) | iPhone Air simulator | Passed |
+| Unit, export, edge-case and speed tests | iPhone Air | 197 of 197 passed |
+| UI tests | iPhone Air | 21 of 21 passed |
+| Layout tests | iPhone SE (3rd generation) | 2 of 2 passed |
+| Layout tests | iPhone 17 Pro Max | 2 of 2 passed |
+| Release archive for a real iPhone, unsigned | generic iOS device | Archive succeeded |
+
+App size 1,960 KB. Twelve sample exports measured, same lengths and sizes as rc3. Accessibility audit: 99 remarks (96 at rc3); the new ones include "hit area is too small" for the time ruler, which is a display, not a control.
+
+The run was attempted three times. The first two were cancelled by GitHub after 15 minutes with no Mac assigned and no step run; they say nothing about the app.
+
+What this run did not do: drag an item onto an edge to see it snap, move the transition length slider, or press "Use on every join" (the demo project has one join, so the button is not shown).
+
+## Run 50983402359, commit 31c76f3 (tag rc3-ios), 22 December 2026
 
 | Step | Device | Result |
 |---|---|---|

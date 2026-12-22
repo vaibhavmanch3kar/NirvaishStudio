@@ -4,6 +4,12 @@
 
 Written in five phases on 21 December 2026. Nothing has been published.
 
+### Timeline (22 December 2026, after release candidate 3)
+- A time ruler above the timeline that adapts to the zoom.
+- Ends of clips, titles and sound catch on the playhead, joins and other items while dragging.
+- Loudness bars on sound clips and on video clips that have sound.
+- A button on every join opens the transition sheet; one transition can be put on every join.
+
 ### Release candidate 3 (22 December 2026)
 - Titles: four typefaces, slanted, left/centre/right, outline, letter and line spacing.
 - Fixed: turning a clip with sound backwards could stall (seen once in four builds).
