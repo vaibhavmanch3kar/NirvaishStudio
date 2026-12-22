@@ -50,7 +50,7 @@ struct OverlayCanvas: View {
                     .rotationEffect(.degrees(overlay.rotationDegrees))
                     .position(x: frame.midX, y: frame.midY)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(overlay.isText ? "Text" : "Photo") on the video: \(model.title(for: overlay))")
+                    .accessibilityLabel("\(overlay.kindName) on the video: \(model.title(for: overlay))")
                     .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
                     .accessibilityIdentifier("editor.preview.overlay")
             }
@@ -100,7 +100,7 @@ struct OverlayEditorSheet: View {
                         Toggle("Shadow", isOn: style.hasShadow)
                     }
                 }
-                Section(draft.isText ? "Size and angle" : "Photo") {
+                Section(draft.isText ? "Size and angle" : draft.kindName) {
                     LabeledSlider(
                         title: "Size",
                         value: $draft.size,
@@ -133,6 +133,19 @@ struct OverlayEditorSheet: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                if draft.isVideo {
+                    Section("Sound") {
+                        LabeledSlider(
+                            title: "Volume",
+                            value: $draft.volume,
+                            range: 0...2,
+                            display: "\(Int((draft.volume * 100).rounded()))%",
+                            identifier: "overlay.volume"
+                        )
+                        Toggle("Mute", isOn: $draft.isMuted)
+                            .accessibilityIdentifier("overlay.mute")
+                    }
+                }
                 Section {
                     Toggle("Behind the video", isOn: $draft.isBehindVideo)
                         .accessibilityIdentifier("overlay.behind")
@@ -145,7 +158,7 @@ struct OverlayEditorSheet: View {
                     Text("Behind the video, it shows where the video leaves the canvas empty and through a clip whose background colour was removed.")
                 }
             }
-            .navigationTitle(draft.isText ? "Text" : "Photo")
+            .navigationTitle(draft.kindName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

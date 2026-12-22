@@ -18,6 +18,7 @@ enum Theme {
     static let clipFill = Color(red: 0.20, green: 0.21, blue: 0.26)
     static let textItem = Color(red: 0.45, green: 0.33, blue: 0.78)
     static let imageItem = Color(red: 0.16, green: 0.52, blue: 0.60)
+    static let videoItem = Color(red: 0.62, green: 0.30, blue: 0.36)
     static let audioItem = Color(red: 0.17, green: 0.50, blue: 0.33)
     static let cornerRadius: CGFloat = 12
 }

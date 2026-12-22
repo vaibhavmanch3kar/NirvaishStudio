@@ -48,6 +48,7 @@ struct ClipToolsSheet: View {
         NavigationStack {
             Form {
                 speedSection
+                backwardsAndStillSection
                 framingSection
                 motionSection
                 lookSection
@@ -80,32 +81,137 @@ struct ClipToolsSheet: View {
 
     // MARK: Speed
 
+    private var stillSeconds: Binding<Double> {
+        Binding(
+            get: { draft.duration.seconds },
+            set: { draft.duration = MediaTime(seconds: $0) }
+        )
+    }
+
+    private func rampPoint(_ index: Int) -> Binding<Double> {
+        Binding(
+            get: {
+                guard let points = draft.speedRamp?.points, points.indices.contains(index) else { return 1 }
+                return points[index]
+            },
+            set: { value in
+                guard var ramp = draft.speedRamp?.clamped(), ramp.points.indices.contains(index) else { return }
+                ramp.points[index] = value
+                draft.speedRamp = ramp
+            }
+        )
+    }
+
+    @ViewBuilder
     private var speedSection: some View {
-        Section {
-            LabeledSlider(
-                title: "Speed",
-                value: $draft.speed,
-                range: Clip.speedRange,
-                display: String(format: "%.2fx", draft.speed),
-                identifier: "clipTools.speed"
-            )
-            HStack {
-                ForEach([0.25, 0.5, 1.0, 2.0, 4.0], id: \.self) { value in
-                    Button(value == 1 ? "Normal" : String(format: "%gx", value)) {
-                        draft.speed = value
+        if draft.isFreezeFrame {
+            Section {
+                LabeledSlider(
+                    title: "Length",
+                    value: stillSeconds,
+                    range: TimelineEditor.minimumClipDuration.seconds...Clip.longestFreeze.seconds,
+                    display: String(format: "%.1f s", draft.duration.seconds),
+                    identifier: "clipTools.still.length"
+                )
+            } header: {
+                Text("Still frame")
+            } footer: {
+                Text("This clip holds one frame of the video. It has no sound and no speed.")
+            }
+        } else {
+            Section {
+                if draft.speedRamp == nil {
+                    LabeledSlider(
+                        title: "Speed",
+                        value: $draft.speed,
+                        range: Clip.speedRange,
+                        display: String(format: "%.2fx", draft.speed),
+                        identifier: "clipTools.speed"
+                    )
+                    HStack {
+                        ForEach([0.25, 0.5, 1.0, 2.0, 4.0], id: \.self) { value in
+                            Button(value == 1 ? "Normal" : String(format: "%gx", value)) {
+                                draft.speed = value
+                            }
+                            .buttonStyle(.bordered)
+                            .font(.footnote)
+                            .accessibilityLabel(value == 1 ? "Normal speed" : String(format: "%g times speed", value))
+                            .accessibilityIdentifier("clipTools.speed.\(value)")
+                        }
                     }
-                    .buttonStyle(.bordered)
-                    .font(.footnote)
-                    .accessibilityLabel(value == 1 ? "Normal speed" : String(format: "%g times speed", value))
-                    .accessibilityIdentifier("clipTools.speed.\(value)")
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack {
+                        Button("One speed") {
+                            draft.speedRamp = nil
+                        }
+                        .buttonStyle(.bordered)
+                        .font(.footnote)
+                        .accessibilityAddTraits(draft.speedRamp == nil ? .isSelected : [])
+                        .accessibilityIdentifier("clipTools.ramp.none")
+                        ForEach(SpeedRamp.Preset.allCases) { preset in
+                            Button(preset.title) {
+                                draft.speedRamp = preset.ramp
+                            }
+                            .buttonStyle(.bordered)
+                            .font(.footnote)
+                            .accessibilityAddTraits(draft.speedRamp == preset.ramp ? .isSelected : [])
+                            .accessibilityIdentifier("clipTools.ramp.\(preset.rawValue)")
+                        }
+                    }
+                }
+                if draft.speedRamp != nil {
+                    ForEach(0..<SpeedRamp.pointCount, id: \.self) { index in
+                        LabeledSlider(
+                            title: SpeedRamp.pointNames[index],
+                            value: rampPoint(index),
+                            range: Clip.speedRange,
+                            display: String(format: "%.2fx", rampPoint(index).wrappedValue),
+                            identifier: "clipTools.ramp.point.\(index)"
+                        )
+                    }
+                }
+            } header: {
+                Text("Speed")
+            } footer: {
+                if let current {
+                    Text(draft.speedRamp == nil
+                        ? "The clip now lasts \(current.duration.shortLabel). Its sound keeps its natural pitch."
+                        : "The speed changes smoothly from each point to the next. The clip now lasts \(current.duration.shortLabel).")
                 }
             }
-        } header: {
-            Text("Speed")
-        } footer: {
-            if let current {
-                Text("The clip now lasts \(current.duration.shortLabel). Its sound keeps its natural pitch.")
+        }
+    }
+
+    // MARK: Backwards and still frames
+
+    private var backwardsAndStillSection: some View {
+        Section {
+            if !draft.isFreezeFrame {
+                Button {
+                    let id = draft.id
+                    dismiss()
+                    Task { await model.toggleReverse(clipID: id) }
+                } label: {
+                    Label(
+                        current?.isReversed == true ? "Play forwards again" : "Play backwards",
+                        systemImage: current?.isReversed == true ? "forward.fill" : "backward.fill"
+                    )
+                }
+                .accessibilityIdentifier("clipTools.reverse")
             }
+            Button {
+                dismiss()
+                model.freezeFrameAtPlayhead()
+            } label: {
+                Label("Hold the frame at the playhead", systemImage: "pause.rectangle")
+            }
+            .disabled(!(current.map { model.playheadIsOn($0) } ?? false))
+            .accessibilityIdentifier("clipTools.freeze")
+        } header: {
+            Text("Backwards and still frames")
+        } footer: {
+            Text("Playing backwards writes a new copy of this part of the video, which takes a moment; the original is kept. Holding the frame adds a two-second still where the playhead is. Both close this sheet.")
         }
     }
 

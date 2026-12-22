@@ -380,6 +380,114 @@ final class EditorFlowTests: StudioUITestCase {
         wait("a clip at double speed should make the video shorter") { self.timecode() != before }
     }
 
+    /// Scrolls a sheet until the control is on screen, and returns it.
+    @discardableResult
+    func reveal(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let found = element(identifier)
+        for _ in 0..<8 {
+            if found.exists, found.frame.height > 0, app.frame.contains(found.frame),
+               found.frame.maxY < app.frame.maxY - 40 {
+                return found
+            }
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2)
+            Thread.sleep(forTimeInterval: 0.4)
+        }
+        XCTAssertTrue(found.exists, "\(identifier) could not be scrolled onto the screen", file: file, line: line)
+        return found
+    }
+
+    func testHoldAFrameAsAStill() {
+        launch()
+        openDemo()
+        XCTAssertEqual(all("editor.clip").count, 2)
+        let before = timecode()
+        scrubForward(seconds: 1)
+        all("editor.clip").firstMatch.tap()
+        tapTool("editor.tool.adjust")
+        require("clipTools.done")
+        let hold = reveal("clipTools.freeze")
+        XCTAssertTrue(hold.isEnabled, "the playhead is on the clip, so its frame can be held")
+        snap("27-adjust-backwards-and-still")
+        hold.tap()
+
+        // The clip is cut in two around a new still.
+        wait("a still should be added and the clip cut around it") { self.all("editor.clip").count == 4 }
+        let still = app.descendants(matching: .any).matching(identifier: "editor.clip")
+            .matching(NSPredicate(format: "label BEGINSWITH 'Still frame'"))
+        XCTAssertEqual(still.count, 1, "one of the clips should be the still")
+        XCTAssertNotEqual(timecode(), before, "the video should be two seconds longer")
+        snap("28-still-frame-on-timeline")
+
+        element("editor.undo").tap()
+        wait("Undo should take the still away again") { self.all("editor.clip").count == 2 }
+    }
+
+    func testChangeTheSpeedAcrossAClip() {
+        launch()
+        openDemo()
+        let before = timecode()
+        let clip = all("editor.clip").firstMatch
+        clip.tap()
+        tapTool("editor.tool.adjust")
+        require("clipTools.ramp.speedUp").tap()
+        // A slider for each of the five points appears.
+        reveal("clipTools.ramp.point.0")
+        snap("29-speed-ramp")
+        XCTAssertFalse(element("clipTools.speed").exists, "the single speed slider gives way to the five points")
+        element("clipTools.done").tap()
+        wait("a clip that changes speed should have a new length") { self.timecode() != before }
+        wait("the clip should say that its speed changes") { clip.label.contains("changing speed") }
+    }
+
+    func testPlayAClipBackwards() {
+        launch()
+        openDemo()
+        let clip = all("editor.clip").firstMatch
+        XCTAssertFalse(clip.label.contains("backwards"))
+        clip.tap()
+        tapTool("editor.tool.adjust")
+        require("clipTools.done")
+        reveal("clipTools.reverse").tap()
+        // A backwards copy of the clip is written, which takes a moment.
+        wait("the clip should be turned round", timeout: 240) {
+            self.all("editor.clip").firstMatch.label.contains("playing backwards")
+        }
+        XCTAssertFalse(element("editor.importing").exists)
+        XCTAssertEqual(all("editor.clip").count, 2)
+        snap("30-clip-playing-backwards")
+
+        // It still plays.
+        let start = timecode()
+        element("editor.playPause").tap()
+        wait("the backwards clip should play") { self.timecode() != start }
+        element("editor.playPause").tap()
+    }
+
+    func testAVideoOnTopOfTheMainVideo() {
+        launch(extra: ["-uiTestVideoOnTop"])
+        openDemo()
+        XCTAssertEqual(all("editor.overlayItem").count, 3, "the title, the picture and the video on top")
+        scrubForward(seconds: 1)
+        let item = app.descendants(matching: .any).matching(identifier: "editor.overlayItem")
+            .matching(NSPredicate(format: "label BEGINSWITH 'Video on top'")).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 10), "the video on top should have a row on the timeline")
+        item.tap()
+        XCTAssertTrue(element("editor.preview.overlay").waitForExistence(timeout: 10), "it should be drawn on the preview")
+        snap("31-video-on-top")
+
+        require("editor.overlay.edit").tap()
+        require("overlay.done")
+        reveal("overlay.volume")
+        snap("32-video-on-top-editor")
+        XCTAssertFalse(element("overlay.text.field").exists)
+        element("overlay.done").tap()
+
+        tapTool("editor.tool.delete")
+        wait("Delete should remove the video on top") { self.all("editor.overlayItem").count == 2 }
+    }
+
     func testAudioControls() {
         launch()
         openDemo()

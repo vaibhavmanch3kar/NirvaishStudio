@@ -83,6 +83,13 @@ enum UITestSupport {
             try TimelineEditor.updateOverlay(overlay, in: &project.timeline)
         }
 
+        // Only when asked for, so the other tests keep the project they
+        // know: the second video again, small, on top of the first.
+        if arguments.contains("-uiTestVideoOnTop"),
+           let second = project.media.first(where: { $0.originalName == "Orange clip" }) {
+            _ = try TimelineEditor.addVideoOverlay(media: second, at: MediaTime(seconds: 0.5), in: &project.timeline)
+        }
+
         // Four seconds of a quiet tone as the music.
         let toneURL = scratch.appendingPathComponent("Tone.wav")
         try toneWAV(seconds: 4).write(to: toneURL)

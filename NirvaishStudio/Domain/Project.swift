@@ -145,16 +145,25 @@ struct Clip: Codable, Equatable, Identifiable, Sendable {
     /// Makes one colour of the picture see-through (green screen), so
     /// pictures placed behind the video show through.
     var chromaKey: ChromaKey?
+    /// A change of speed across the clip. When set, `speed` holds the
+    /// average it gives.
+    var speedRamp: SpeedRamp?
+    /// A still: the clip holds the one frame at `sourceStart` for its whole
+    /// length, without sound.
+    var isFreezeFrame: Bool = false
+    /// Set while the clip plays backwards: what it showed before.
+    var reversedFrom: ReverseOrigin?
 
     static let speedRange: ClosedRange<Double> = 0.25...4
 
     enum CodingKeys: String, CodingKey {
         case id, mediaID, sourceStart, duration, volume, isMuted, speed, framing, look, transitionIn
         case motion, chromaKey
+        case speedRamp, isFreezeFrame, reversedFrom
     }
 
-    /// How much of the source the clip uses.
-    var sourceDuration: MediaTime { duration.scaled(by: speed) }
+    /// How much of the source the clip uses. A still uses a single frame.
+    var sourceDuration: MediaTime { isFreezeFrame ? .zero : duration.scaled(by: speed) }
     var sourceEnd: MediaTime { sourceStart + sourceDuration }
 }
 
@@ -175,6 +184,10 @@ extension Clip {
         // Added in format 4.
         motion = try container.decodeIfPresent(ClipMotion.self, forKey: .motion)
         chromaKey = try container.decodeIfPresent(ChromaKey.self, forKey: .chromaKey)
+        // Added in format 5.
+        speedRamp = try container.decodeIfPresent(SpeedRamp.self, forKey: .speedRamp)
+        isFreezeFrame = try container.decodeIfPresent(Bool.self, forKey: .isFreezeFrame) ?? false
+        reversedFrom = try container.decodeIfPresent(ReverseOrigin.self, forKey: .reversedFrom)
     }
 }
 
@@ -241,9 +254,12 @@ struct TextStyle: Codable, Equatable, Sendable {
 enum OverlayContent: Codable, Equatable, Sendable {
     case text(TextStyle)
     case image(mediaID: UUID)
+    /// A second video playing on top of (or behind) the main one.
+    case video(mediaID: UUID)
 }
 
-/// A title or a picture shown on top of the video for part of the timeline.
+/// A title, a picture or a second video shown on top of the main video for
+/// part of the timeline.
 struct Overlay: Codable, Equatable, TimedItem, Sendable {
     var id: UUID = UUID()
     var content: OverlayContent
@@ -266,16 +282,23 @@ struct Overlay: Codable, Equatable, TimedItem, Sendable {
     /// Drawn under the video instead of on top. It shows where the video
     /// leaves the canvas empty, or through a green screen.
     var isBehindVideo: Bool = false
-    /// Pictures only: makes one colour see-through.
+    /// Pictures and videos: makes one colour see-through.
     var chromaKey: ChromaKey?
+    /// Videos only: where in the source file it begins.
+    var sourceStart: MediaTime = .zero
+    /// Videos only: 0 is silent, 1 is the original level, 2 is double.
+    var volume: Double = 1
+    var isMuted: Bool = false
 
     enum CodingKeys: String, CodingKey {
         case id, content, start, duration, lane, centerX, centerY, size, rotationDegrees, opacity
         case keyframes, isBehindVideo, chromaKey
+        case sourceStart, volume, isMuted
     }
 
     static let defaultTextSize = 0.07
     static let defaultImageSize = 0.4
+    static let defaultVideoSize = 0.45
     static let textSizeRange: ClosedRange<Double> = 0.02...0.3
     static let imageSizeRange: ClosedRange<Double> = 0.05...2
 
@@ -291,6 +314,33 @@ struct Overlay: Codable, Equatable, TimedItem, Sendable {
     var imageMediaID: UUID? {
         if case .image(let mediaID) = content { return mediaID }
         return nil
+    }
+
+    var videoMediaID: UUID? {
+        if case .video(let mediaID) = content { return mediaID }
+        return nil
+    }
+
+    var isVideo: Bool { videoMediaID != nil }
+
+    /// The file a picture or video overlay shows.
+    var mediaID: UUID? { imageMediaID ?? videoMediaID }
+
+    /// A short name for what kind of thing this is.
+    var kindName: String {
+        switch content {
+        case .text: return "Text"
+        case .image: return "Photo"
+        case .video: return "Video on top"
+        }
+    }
+
+    var kindSymbol: String {
+        switch content {
+        case .text: return "textformat"
+        case .image: return "photo"
+        case .video: return "pip"
+        }
     }
 }
 
@@ -311,6 +361,10 @@ extension Overlay {
         keyframes = try container.decodeIfPresent([OverlayKeyframe].self, forKey: .keyframes) ?? []
         isBehindVideo = try container.decodeIfPresent(Bool.self, forKey: .isBehindVideo) ?? false
         chromaKey = try container.decodeIfPresent(ChromaKey.self, forKey: .chromaKey)
+        // Added in format 5.
+        sourceStart = try container.decodeIfPresent(MediaTime.self, forKey: .sourceStart) ?? .zero
+        volume = try container.decodeIfPresent(Double.self, forKey: .volume) ?? 1
+        isMuted = try container.decodeIfPresent(Bool.self, forKey: .isMuted) ?? false
     }
 }
 
@@ -453,7 +507,8 @@ struct Project: Codable, Equatable, Identifiable, Sendable {
     /// 1: one video track. 2: adds overlays, audio clips and media kinds.
     /// 3: adds clip speed, framing, looks, transitions, presets and guides.
     /// 4: adds keyframes, clip motion, green screen and audio roles.
-    static let currentFormatVersion = 4
+    /// 5: adds speed ramps, still frames, reversed clips and videos on top.
+    static let currentFormatVersion = 5
 
     var formatVersion: Int = Project.currentFormatVersion
     var id: UUID = UUID()

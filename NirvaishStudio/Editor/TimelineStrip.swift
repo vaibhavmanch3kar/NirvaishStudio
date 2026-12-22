@@ -36,9 +36,9 @@ struct TimelineStrip: View {
                             ForEach(model.project.timeline.overlays.filter { $0.lane == lane }) { overlay in
                                 LaneItemCell(
                                     title: model.title(for: overlay),
-                                    systemImage: overlay.isText ? "textformat" : "photo",
-                                    color: overlay.isText ? Theme.textItem : Theme.imageItem,
-                                    kindLabel: overlay.isText ? "Text" : "Photo",
+                                    systemImage: overlay.kindSymbol,
+                                    color: overlay.isText ? Theme.textItem : (overlay.isVideo ? Theme.videoItem : Theme.imageItem),
+                                    kindLabel: overlay.kindName,
                                     width: CGFloat(overlay.duration.seconds) * pps,
                                     height: laneHeight,
                                     pixelsPerSecond: pps,
@@ -321,8 +321,15 @@ private struct ClipCell: View {
                     if clip.isMuted || clip.volume == 0 {
                         Image(systemName: "speaker.slash.fill")
                     }
-                    if clip.speed != 1 {
+                    if clip.isFreezeFrame {
+                        Image(systemName: "pause.rectangle")
+                    } else if clip.speedRamp != nil {
+                        Image(systemName: "chart.line.uptrend.xyaxis")
+                    } else if clip.speed != 1 {
                         Text(String(format: "%gx", (clip.speed * 100).rounded() / 100))
+                    }
+                    if clip.isReversed {
+                        Image(systemName: "backward.fill")
                     }
                     Text(clip.duration.shortLabel)
                 }
@@ -356,10 +363,17 @@ private struct ClipCell: View {
         .onTapGesture(perform: onTap)
     }
 
+    private var spokenName: String {
+        var parts = [clip.isFreezeFrame ? "Still frame" : "Clip", clip.duration.shortLabel]
+        if clip.speedRamp != nil { parts.append("changing speed") }
+        if clip.isReversed { parts.append("playing backwards") }
+        return parts.joined(separator: ", ")
+    }
+
     var body: some View {
         cell
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Clip, \(clip.duration.shortLabel)")
+            .accessibilityLabel(spokenName)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("editor.clip")
         // The trim handles are drag-only, so the same edits are offered as

@@ -55,7 +55,7 @@ struct EditorView: View {
 
     private var fileTypes: [UTType] {
         switch filePickerKind {
-        case .video: return [.movie]
+        case .video, .videoOnTop: return [.movie]
         case .image: return [.image]
         case .audio: return [.audio]
         }
@@ -307,7 +307,7 @@ struct EditorView: View {
                 .id(clip.id)
         } else if let overlay = model.selectedOverlay {
             HStack(spacing: 12) {
-                Image(systemName: overlay.isText ? "textformat" : "photo")
+                Image(systemName: overlay.kindSymbol)
                     .frame(width: 28)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(model.title(for: overlay))
@@ -581,6 +581,18 @@ struct EditorView: View {
                     } label: {
                         Label("Photo from Files", systemImage: "folder")
                     }
+                    Button {
+                        pickFromPhotos(.videoOnTop)
+                    } label: {
+                        Label("Video on top, from Photos", systemImage: "pip")
+                    }
+                    .accessibilityIdentifier("editor.add.videoOnTop.photos")
+                    Button {
+                        pickFromFiles(.videoOnTop)
+                    } label: {
+                        Label("Video on top, from Files", systemImage: "pip")
+                    }
+                    .accessibilityIdentifier("editor.add.videoOnTop.files")
                 }
                 Section("Sound") {
                     Button {

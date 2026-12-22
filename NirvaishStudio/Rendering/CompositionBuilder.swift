@@ -59,6 +59,90 @@ enum CompositionBuilder {
     static let videoTrackIDs: [CMPersistentTrackID] = [1, 2]
     static let clipAudioTrackIDs: [CMPersistentTrackID] = [3, 4]
     static let firstExtraAudioTrackID: CMPersistentTrackID = 5
+    /// Videos placed on top of the main one. Far above the audio ids, which
+    /// count up from 5.
+    static let firstOverlayVideoTrackID: CMPersistentTrackID = 1000
+
+    /// Where each moment of a stretch of source lands on the timeline:
+    /// matching points in rising order, with straight lines between them.
+    /// Two points make one speed; more make a change of speed.
+    struct TimeMap {
+        var source: [CMTime]
+        var timeline: [CMTime]
+
+        /// One speed from the start of `range` to its end.
+        init(range: CMTimeRange, start: CMTime, duration: CMTime) {
+            source = [range.start, range.end]
+            timeline = [start, start + duration]
+        }
+
+        /// The pieces of a speed ramp: equal pieces of source, each taking
+        /// its share of the clip's time.
+        init(range: CMTimeRange, start: CMTime, duration: CMTime, shares: [Double]) {
+            guard shares.count > 1 else {
+                self.init(range: range, start: start, duration: duration)
+                return
+            }
+            var sourcePoints = [range.start]
+            var timelinePoints = [start]
+            var elapsed = 0.0
+            for (index, share) in shares.enumerated() {
+                elapsed += share
+                let last = index == shares.count - 1
+                let fraction = Double(index + 1) / Double(shares.count)
+                sourcePoints.append(last ? range.end : range.start + CMTimeMultiplyByFloat64(range.duration, multiplier: fraction))
+                timelinePoints.append(last ? start + duration : start + CMTimeMultiplyByFloat64(duration, multiplier: elapsed))
+            }
+            source = sourcePoints
+            timeline = timelinePoints
+        }
+
+        func timelineTime(for time: CMTime) -> CMTime {
+            guard let first = source.first, let last = source.last,
+                  let firstOut = timeline.first, let lastOut = timeline.last else { return time }
+            if time <= first { return firstOut }
+            if time >= last { return lastOut }
+            for index in 1..<source.count where time <= source[index] {
+                let span = (source[index] - source[index - 1]).seconds
+                guard span > 0 else { return timeline[index] }
+                let amount = (time - source[index - 1]).seconds / span
+                return timeline[index - 1] + CMTimeMultiplyByFloat64(timeline[index] - timeline[index - 1], multiplier: amount)
+            }
+            return lastOut
+        }
+
+        /// Puts `range` of `track` on `destination` where the map says, each
+        /// piece stretched or squeezed to the time it is given. Returns the
+        /// stretch of the timeline it now fills.
+        @discardableResult
+        func insert(
+            _ range: CMTimeRange, of track: AVAssetTrack, into destination: AVMutableCompositionTrack
+        ) throws -> CMTimeRange {
+            var cuts = [range.start]
+            cuts.append(contentsOf: source.filter { $0 > range.start && $0 < range.end })
+            cuts.append(range.end)
+            let start = timelineTime(for: range.start)
+            try destination.insertTimeRange(range, of: track, at: start)
+            // From the last piece back, so stretching one piece does not
+            // move the pieces still to be done.
+            for index in (0..<(cuts.count - 1)).reversed() {
+                let length = cuts[index + 1] - cuts[index]
+                let target = timelineTime(for: cuts[index + 1]) - timelineTime(for: cuts[index])
+                guard length > .zero, target > .zero, length != target else { continue }
+                destination.scaleTimeRange(
+                    CMTimeRange(start: start + (cuts[index] - range.start), duration: length), toDuration: target
+                )
+            }
+            return CMTimeRange(start: start, end: timelineTime(for: range.end))
+        }
+    }
+
+    /// What the compositor needs to draw a video placed on top.
+    struct OverlayVideoSource {
+        let trackID: CMPersistentTrackID
+        let naturalSize: CGSize
+        let preferredTransform: CGAffineTransform
+    }
 
     private final class AudioLane {
         let track: AVMutableCompositionTrack
@@ -147,22 +231,30 @@ enum CompositionBuilder {
             layer.duration = duration
             layer.chromaKey = clip.chromaKey
             layers.append(layer)
-            let speed = max(clip.speed, 0.01)
 
             // Never ask for more than the source really has.
-            let requested = CMTimeRange(start: clip.sourceStart.cmTime, duration: clip.sourceDuration.cmTime)
+            var requested = CMTimeRange(start: clip.sourceStart.cmTime, duration: clip.sourceDuration.cmTime)
+            if clip.isFreezeFrame {
+                // A still is one frame of the source, stretched to its length.
+                let frameRate = try await sourceVideo.load(.nominalFrameRate)
+                let oneFrame = CMTime(value: 1, timescale: CMTimeScale(max(frameRate.rounded(), 1)))
+                let latest = max(sourceRange.start, sourceRange.end - oneFrame)
+                requested = CMTimeRange(start: min(clip.sourceStart.cmTime, latest), duration: oneFrame)
+            }
             let range = requested.intersection(sourceRange)
             guard range.isValid, !range.isEmpty, range.duration > .zero else { continue }
 
-            let videoTrack = videoTracks[slot]
-            try videoTrack.insertTimeRange(range, of: sourceVideo, at: start)
-            if range.duration != duration {
-                // Speed changes, and sources a frame shorter than expected,
-                // are stretched to the clip's exact length on the timeline.
-                videoTrack.scaleTimeRange(CMTimeRange(start: start, duration: range.duration), toDuration: duration)
+            // Speed changes, and sources a frame shorter than expected, are
+            // stretched to the clip's exact length on the timeline.
+            let map: TimeMap
+            if let ramp = clip.speedRamp, !clip.isFreezeFrame {
+                map = TimeMap(range: range, start: start, duration: duration, shares: ramp.timeShares)
+            } else {
+                map = TimeMap(range: range, start: start, duration: duration)
             }
+            try map.insert(range, of: sourceVideo, into: videoTracks[slot])
 
-            guard !clip.isMuted, clip.volume > 0,
+            guard !clip.isFreezeFrame, !clip.isMuted, clip.volume > 0,
                   let sourceAudio = try await asset.loadTracks(withMediaType: .audio).first else { continue }
             let audioSourceRange = try await sourceAudio.load(.timeRange)
             let audioRange = range.intersection(audioSourceRange)
@@ -178,17 +270,10 @@ enum CompositionBuilder {
                 lane = AudioLane(track: track)
                 clipAudio[slot] = lane
             }
-            let lead = CMTimeMultiplyByFloat64(audioRange.start - range.start, multiplier: 1 / speed)
-            let audioStart = start + lead
-            let audioDuration = min(
-                CMTimeMultiplyByFloat64(audioRange.duration, multiplier: 1 / speed),
-                start + duration - audioStart
-            )
+            let filled = try map.insert(audioRange, of: sourceAudio, into: lane.track)
+            let audioStart = filled.start
+            let audioDuration = filled.duration
             guard audioDuration > .zero else { continue }
-            try lane.track.insertTimeRange(audioRange, of: sourceAudio, at: audioStart)
-            if audioRange.duration != audioDuration {
-                lane.track.scaleTimeRange(CMTimeRange(start: audioStart, duration: audioRange.duration), toDuration: audioDuration)
-            }
 
             // Sound fades across a transition along with the picture.
             let volume = Float(clip.volume)
@@ -269,14 +354,88 @@ enum CompositionBuilder {
                 )
             }
         }
+
+        // Videos placed on top of the main one: each on a video track of its
+        // own unless an earlier one on that track has already ended.
+        var overlayVideos: [UUID: OverlayVideoSource] = [:]
+        var overlayTracks: [(track: AVMutableCompositionTrack, end: CMTime)] = []
+        for overlay in project.timeline.overlays.sorted(by: { $0.start < $1.start }) {
+            guard let mediaID = overlay.videoMediaID else { continue }
+            try Task.checkCancellation()
+            guard let item = project.mediaItem(id: mediaID) else {
+                throw CompositionError.missingMedia("a video on top")
+            }
+            let asset = try loadAsset(for: item)
+            guard let sourceVideo = try await asset.loadTracks(withMediaType: .video).first else {
+                throw CompositionError.noVideoTrack(item.originalName)
+            }
+            let (naturalSize, preferredTransform, sourceRange) = try await sourceVideo.load(
+                .naturalSize, .preferredTransform, .timeRange
+            )
+            let start = overlay.start.cmTime
+            guard start < total else { continue }
+            var range = CMTimeRange(start: overlay.sourceStart.cmTime, duration: overlay.duration.cmTime)
+                .intersection(sourceRange)
+            guard range.isValid, !range.isEmpty else { continue }
+            if start + range.duration > total {
+                range = CMTimeRange(start: range.start, duration: total - start)
+            }
+            guard range.duration > .zero else { continue }
+
+            let slot: Int
+            if let free = overlayTracks.firstIndex(where: { $0.end <= start }) {
+                slot = free
+            } else {
+                let trackID = firstOverlayVideoTrackID + CMPersistentTrackID(overlayTracks.count)
+                guard let track = composition.addMutableTrack(withMediaType: .video, preferredTrackID: trackID) else {
+                    throw CompositionError.cannotCreateTrack
+                }
+                overlayTracks.append((track, .zero))
+                slot = overlayTracks.count - 1
+            }
+            try overlayTracks[slot].track.insertTimeRange(range, of: sourceVideo, at: start)
+            overlayTracks[slot].end = start + range.duration
+            overlayVideos[overlay.id] = OverlayVideoSource(
+                trackID: firstOverlayVideoTrackID + CMPersistentTrackID(slot),
+                naturalSize: naturalSize, preferredTransform: preferredTransform
+            )
+
+            // Its sound, on an audio track that is free at that moment.
+            guard !overlay.isMuted, overlay.volume > 0,
+                  let sourceAudio = try await asset.loadTracks(withMediaType: .audio).first else { continue }
+            let audioRange = range.intersection(try await sourceAudio.load(.timeRange))
+            guard audioRange.isValid, !audioRange.isEmpty, audioRange.duration > .zero else { continue }
+            let audioStart = start + (audioRange.start - range.start)
+            let lane: AudioLane
+            if let free = lanes.first(where: { $0.end <= audioStart }) {
+                lane = free
+            } else {
+                let trackID = firstExtraAudioTrackID + CMPersistentTrackID(lanes.count)
+                guard let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: trackID) else {
+                    throw CompositionError.cannotCreateTrack
+                }
+                lane = AudioLane(track: track)
+                lanes.append(lane)
+            }
+            try lane.track.insertTimeRange(audioRange, of: sourceAudio, at: audioStart)
+            // Later than anything already on this track, so nothing that is
+            // added afterwards is put in front of it.
+            lane.end = max(lane.end, audioStart + audioRange.duration)
+            lane.parameters.setVolume(Float(overlay.volume), at: audioStart)
+        }
         mixParameters.append(contentsOf: lanes.map(\.parameters))
 
-        // Titles and pictures, lowest row first so higher rows end up on top.
+        // Titles, pictures and videos on top, lowest row first so higher rows
+        // end up on top.
         let rendered: [RenderedOverlay] = project.timeline.overlays
             .sorted { $0.lane < $1.lane }
             .compactMap { overlay in
                 let start = overlay.start.cmTime
                 let end = min(overlay.end.cmTime, total)
+                if overlay.isVideo {
+                    guard start < end, let source = overlayVideos[overlay.id] else { return nil }
+                    return RenderedOverlay(overlay: overlay, video: source, renderSize: targetSize, start: start, end: end)
+                }
                 guard start < end,
                       let base = OverlayRenderer.baseImage(
                           for: overlay, project: project, mediaDirectory: mediaDirectory, renderSize: targetSize

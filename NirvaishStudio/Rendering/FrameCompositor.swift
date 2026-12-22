@@ -8,8 +8,11 @@ import Foundation
 /// picture and is placed afresh for every frame.
 struct RenderedOverlay {
     let overlay: Overlay
-    /// Drawn at the reference size and centred on the origin.
-    let base: CIImage
+    /// Drawn at the reference size and centred on the origin. Nil for a
+    /// video, whose picture is different in every frame.
+    let base: CIImage?
+    /// The track a video on top is read from.
+    let video: CompositionBuilder.OverlayVideoSource?
     let referenceSize: Double
     let renderSize: CGSize
     /// Already in place, when the overlay has no animation.
@@ -22,6 +25,7 @@ struct RenderedOverlay {
     init(overlay: Overlay, base: CIImage, renderSize: CGSize, start: CMTime, end: CMTime) {
         self.overlay = overlay
         self.base = base
+        self.video = nil
         self.referenceSize = OverlayRenderer.referenceSize(of: overlay)
         self.renderSize = renderSize
         self.start = start
@@ -32,9 +36,43 @@ struct RenderedOverlay {
         )
     }
 
+    init(
+        overlay: Overlay, video: CompositionBuilder.OverlayVideoSource,
+        renderSize: CGSize, start: CMTime, end: CMTime
+    ) {
+        self.overlay = overlay
+        self.base = nil
+        self.video = video
+        self.referenceSize = OverlayRenderer.referenceSize(of: overlay)
+        self.renderSize = renderSize
+        self.start = start
+        self.end = end
+        self.fixed = nil
+    }
+
+    /// A title or picture as it looks at `time`. A video on top needs the
+    /// frame from its track, so it draws nothing here.
     func image(at time: CMTime) -> CIImage {
+        image(at: time, sourceFrame: { _ in nil }) ?? CIImage.empty()
+    }
+
+    /// The overlay as it looks at `time`, in its place on the frame.
+    /// `sourceFrame` hands over the current picture of a video track; a
+    /// video with no picture at this moment draws nothing.
+    func image(at time: CMTime, sourceFrame: (CMPersistentTrackID) -> CVPixelBuffer?) -> CIImage? {
         if let fixed { return fixed }
         let local = MediaTime(time) - overlay.start
+        if let video {
+            guard let buffer = sourceFrame(video.trackID) else { return nil }
+            let picture = OverlayRenderer.videoBase(
+                CIImage(cvPixelBuffer: buffer), source: video, chromaKey: overlay.chromaKey,
+                targetWidth: CGFloat(referenceSize) * renderSize.width
+            )
+            return OverlayRenderer.place(
+                picture, state: overlay.state(at: local), referenceSize: referenceSize, renderSize: renderSize
+            )
+        }
+        guard let base else { return nil }
         return OverlayRenderer.place(
             base, state: overlay.state(at: local), referenceSize: referenceSize, renderSize: renderSize
         )
@@ -93,7 +131,14 @@ final class FrameInstruction: NSObject, AVVideoCompositionInstructionProtocol {
         self.layers = layers
         self.transition = transition
         self.overlays = overlays
-        self.requiredSourceTrackIDs = layers.map { NSNumber(value: $0.trackID) }
+        // The main picture, and any video placed on top during this stretch.
+        var tracks = layers.map(\.trackID)
+        for overlay in overlays {
+            if let trackID = overlay.video?.trackID, !tracks.contains(trackID) {
+                tracks.append(trackID)
+            }
+        }
+        self.requiredSourceTrackIDs = tracks.map { NSNumber(value: $0) }
         super.init()
     }
 }
@@ -190,7 +235,8 @@ final class FrameCompositor: NSObject, AVVideoCompositing {
             var background = CIImage(color: .black).cropped(to: frame)
             for overlay in instruction.overlays
             where overlay.isBehindVideo && time >= overlay.start && time < overlay.end {
-                background = overlay.image(at: time).composited(over: background).cropped(to: frame)
+                guard let drawn = overlay.image(at: time, sourceFrame: { request.sourceFrame(byTrackID: $0) }) else { continue }
+                background = drawn.composited(over: background).cropped(to: frame)
             }
 
             func picture(_ layer: FrameLayer) -> CIImage {
@@ -224,7 +270,8 @@ final class FrameCompositor: NSObject, AVVideoCompositing {
 
             for overlay in instruction.overlays
             where !overlay.isBehindVideo && time >= overlay.start && time < overlay.end {
-                image = overlay.image(at: time).composited(over: image)
+                guard let drawn = overlay.image(at: time, sourceFrame: { request.sourceFrame(byTrackID: $0) }) else { continue }
+                image = drawn.composited(over: image)
             }
 
             OverlayRenderer.ciContext.render(

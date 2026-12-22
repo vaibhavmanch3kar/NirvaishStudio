@@ -17,6 +17,8 @@ enum ImportKind {
     case video
     case image
     case audio
+    /// A second video placed on top of the main one.
+    case videoOnTop
 }
 
 /// State and actions of one open project: the timeline, undo history,
@@ -55,6 +57,17 @@ final class EditorViewModel {
             var speed: Double
             var isAudible: Bool
             var overlap: MediaTime
+            var ramp: SpeedRamp?
+            var isStill: Bool
+        }
+
+        struct OverlayVideoKey: Equatable {
+            var id: UUID
+            var mediaID: UUID
+            var start: MediaTime
+            var sourceStart: MediaTime
+            var duration: MediaTime
+            var isAudible: Bool
         }
 
         struct AudioKey: Equatable {
@@ -68,6 +81,7 @@ final class EditorViewModel {
 
         var clips: [ClipKey]
         var audio: [AudioKey]
+        var overlayVideos: [OverlayVideoKey]
 
         init(_ timeline: Timeline) {
             clips = timeline.clips.enumerated().map { index, clip in
@@ -75,7 +89,16 @@ final class EditorViewModel {
                     id: clip.id, mediaID: clip.mediaID, sourceStart: clip.sourceStart,
                     duration: clip.duration, speed: clip.speed,
                     isAudible: !clip.isMuted && clip.volume > 0,
-                    overlap: timeline.overlap(beforeClipAt: index)
+                    overlap: timeline.overlap(beforeClipAt: index),
+                    ramp: clip.speedRamp, isStill: clip.isFreezeFrame
+                )
+            }
+            overlayVideos = timeline.overlays.compactMap { overlay in
+                guard let mediaID = overlay.videoMediaID else { return nil }
+                return OverlayVideoKey(
+                    id: overlay.id, mediaID: mediaID, start: overlay.start,
+                    sourceStart: overlay.sourceStart, duration: overlay.duration,
+                    isAudible: !overlay.isMuted && overlay.volume > 0
                 )
             }
             audio = timeline.audioClips.map { clip in
@@ -177,6 +200,8 @@ final class EditorViewModel {
             return style.text.isEmpty ? "Text" : style.text
         case .image(let mediaID):
             return project.mediaItem(id: mediaID)?.originalName ?? "Photo"
+        case .video(let mediaID):
+            return project.mediaItem(id: mediaID)?.originalName ?? "Video"
         }
     }
 
@@ -606,7 +631,10 @@ final class EditorViewModel {
         updateInteractiveEdit(refreshPreview: false) { working, snapshot in
             switch target {
             case .overlay(let id):
-                try TimelineEditor.trimOverlay(id: id, edge: edge, by: delta, in: &working)
+                // A video on top cannot be pulled past the ends of its file.
+                let mediaID = snapshot.overlays.first { $0.id == id }?.videoMediaID
+                let length = mediaID.flatMap { self.project.mediaItem(id: $0)?.duration }
+                try TimelineEditor.trimOverlay(id: id, edge: edge, by: delta, mediaDuration: length, in: &working)
             case .audio(let id):
                 guard let clip = snapshot.audioClips.first(where: { $0.id == id }),
                       let item = self.project.mediaItem(id: clip.mediaID) else { return }
@@ -677,7 +705,7 @@ final class EditorViewModel {
     /// Whether the selected clip has sound that the sound tools can use.
     var selectedClipHasSound: Bool {
         guard let clip = selectedClip, let item = project.mediaItem(for: clip) else { return false }
-        return item.hasAudio && !clip.isMuted
+        return item.hasAudio && !clip.isMuted && !clip.isFreezeFrame
     }
 
     /// Moves the selected clip's sound onto an audio row of its own.
@@ -697,8 +725,12 @@ final class EditorViewModel {
     /// Finds the quiet stretches of the selected clip and cuts them out.
     func removeSilencesFromSelectedClip() async {
         guard let clip = selectedClip, let item = project.mediaItem(for: clip), !isImporting else { return }
-        guard item.hasAudio, !clip.isMuted else {
+        guard item.hasAudio, !clip.isMuted, !clip.isFreezeFrame else {
             errorMessage = TimelineEditError.noSound.localizedDescription
+            return
+        }
+        guard clip.speedRamp == nil else {
+            errorMessage = TimelineEditError.speedRamped.localizedDescription
             return
         }
         endInteractiveEdit()
@@ -815,6 +847,81 @@ final class EditorViewModel {
     func updateClipDraft(_ clip: Clip) {
         updateInteractiveEdit(refreshPreview: true) { working, _ in
             try TimelineEditor.updateClip(clip, in: &working)
+        }
+    }
+
+    // MARK: Still frames and playing backwards
+
+    /// Whether the playhead is on this clip, so its frame there can be held.
+    func playheadIsOn(_ clip: Clip) -> Bool {
+        guard let index = project.timeline.clipIndex(containing: playhead) else { return false }
+        return project.timeline.clips[index].id == clip.id
+    }
+
+    /// Holds the frame under the playhead as a two-second still.
+    func freezeFrameAtPlayhead() {
+        pause()
+        let time = playhead.snapped(toFrameRate: project.frameRate)
+        var still: UUID?
+        let changed = apply { timeline in
+            still = try TimelineEditor.freezeFrame(at: time, in: &timeline)
+        }
+        if changed, let still {
+            selection = .clip(still)
+            Haptics.success()
+        }
+    }
+
+    /// Turns a clip to play backwards, or forwards again if it already does.
+    /// Playing backwards needs a new copy of that part of the video to be
+    /// written, which takes a moment.
+    func toggleReverse(clipID: UUID) async {
+        guard let clip = project.timeline.clips.first(where: { $0.id == clipID }), !isImporting else { return }
+        endInteractiveEdit()
+        pause()
+        if clip.isReversed {
+            if apply({ try TimelineEditor.undoReverse(clipID: clipID, in: &$0) }) {
+                Haptics.success()
+            }
+            return
+        }
+        guard !clip.isFreezeFrame else {
+            errorMessage = TimelineEditError.stillFrame.localizedDescription
+            return
+        }
+        guard let item = project.mediaItem(for: clip) else { return }
+        isImporting = true
+        importStatus = "Turning the clip round…"
+        defer { isImporting = false }
+        let id = UUID()
+        let fileName = "\(id.uuidString).mov"
+        let output = mediaDirectory.appendingPathComponent(fileName)
+        do {
+            try await VideoReverser.reverse(
+                sourceURL: mediaDirectory.appendingPathComponent(item.fileName),
+                range: CMTimeRange(start: clip.sourceStart.cmTime, duration: clip.sourceDuration.cmTime),
+                to: output
+            ) { [weak self] fraction in
+                Task { @MainActor in
+                    self?.importStatus = "Turning the clip round… \(Int((fraction * 100).rounded()))%"
+                }
+            }
+            let name = "\(item.originalName) (backwards)"
+            let info = try await MediaImporter.inspect(url: output, displayName: name)
+            let reversed = MediaItem(
+                id: id, fileName: fileName, originalName: name, duration: info.duration,
+                pixelWidth: info.pixelWidth, pixelHeight: info.pixelHeight, hasAudio: info.hasAudio, kind: .video
+            )
+            project.media.append(reversed)
+            if apply({ try TimelineEditor.applyReverse(clipID: clipID, reversed: reversed, in: &$0) }) {
+                Haptics.success()
+            } else {
+                project.media.removeAll { $0.id == id }
+                try? FileManager.default.removeItem(at: output)
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: output)
+            errorMessage = error.localizedDescription
         }
     }
 
@@ -959,7 +1066,7 @@ final class EditorViewModel {
             importStatus = "Adding \(noun) \(index + 1) of \(items.count)…"
             do {
                 switch kind {
-                case .video:
+                case .video, .videoOnTop:
                     guard let movie = try await item.loadTransferable(type: PickedMovie.self) else {
                         problems.append("One video could not be loaded from Photos.")
                         continue
@@ -1006,7 +1113,7 @@ final class EditorViewModel {
             do {
                 let name = url.lastPathComponent
                 switch kind {
-                case .video:
+                case .video, .videoOnTop:
                     imported.append(try await MediaImporter.importVideo(at: url, originalName: name, into: mediaDirectory))
                 case .image:
                     imported.append(try await MediaImporter.importImage(at: url, originalName: name, into: mediaDirectory))
@@ -1047,6 +1154,8 @@ final class EditorViewModel {
                         ))
                     case .audio:
                         newSelection = .audio(try TimelineEditor.addAudio(media: media, at: at, in: &timeline))
+                    case .videoOnTop:
+                        newSelection = .overlay(try TimelineEditor.addVideoOverlay(media: media, at: at, in: &timeline))
                     }
                 }
             }
@@ -1080,7 +1189,10 @@ final class EditorViewModel {
     private func pruneUnusedMedia() -> Bool {
         var used = Set(project.timeline.clips.map(\.mediaID))
         used.formUnion(project.timeline.audioClips.map(\.mediaID))
-        used.formUnion(project.timeline.overlays.compactMap(\.imageMediaID))
+        used.formUnion(project.timeline.overlays.compactMap(\.mediaID))
+        // The originals of clips that play backwards, so they can be turned
+        // to play forwards again.
+        used.formUnion(project.timeline.clips.compactMap { $0.reversedFrom?.mediaID })
         let unused = project.media.filter { !used.contains($0.id) }
         guard !unused.isEmpty else { return false }
         for item in unused {

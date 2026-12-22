@@ -153,7 +153,7 @@ enum OverlayRenderer {
                 fontSize: (CGFloat(reference) * renderSize.height).rounded(),
                 maxWidth: (renderSize.width * 0.9).rounded()
             )
-        case .image(let mediaID):
+        case .image(let mediaID), .video(let mediaID):
             let width = max((CGFloat(reference) * renderSize.width).rounded(), 2)
             if let item = project.mediaItem(id: mediaID), item.pixelWidth > 0, item.pixelHeight > 0 {
                 full = CGSize(width: width, height: width * CGFloat(item.pixelHeight) / CGFloat(item.pixelWidth))
@@ -180,6 +180,9 @@ enum OverlayRenderer {
                 at: mediaDirectory.appendingPathComponent(item.fileName),
                 targetWidth: reference * renderSize.width
             )
+        case .video:
+            // A video's picture changes every frame: see `videoBase`.
+            return nil
         }
         guard let cgImage else { return nil }
         var image = CIImage(cgImage: cgImage)
@@ -188,6 +191,32 @@ enum OverlayRenderer {
         }
         let extent = image.extent
         return image.transformed(by: CGAffineTransform(translationX: -extent.midX, y: -extent.midY))
+    }
+
+    /// One frame of a video placed on top: turned upright, with its green
+    /// screen applied, scaled to `targetWidth` pixels and centred on the
+    /// origin, ready to be placed like a picture.
+    static func videoBase(
+        _ frame: CIImage, source: CompositionBuilder.OverlayVideoSource, chromaKey: ChromaKey?, targetWidth: CGFloat
+    ) -> CIImage {
+        var image = frame
+        if let chromaKey {
+            image = ChromaKeyRenderer.apply(chromaKey, to: image)
+        }
+        // The file's own rotation, moved so the upright picture starts at
+        // the corner, in AVFoundation's top-left coordinates.
+        let oriented = CGRect(origin: .zero, size: source.naturalSize).applying(source.preferredTransform)
+        guard oriented.width > 0, oriented.height > 0 else { return image }
+        let upright = source.preferredTransform
+            .concatenating(CGAffineTransform(translationX: -oriented.minX, y: -oriented.minY))
+        image = image.transformed(by: FrameCompositor.coreImageTransform(
+            upright, sourceHeight: image.extent.height, renderHeight: oriented.height
+        ))
+        let scale = max(targetWidth, 2) / oriented.width
+        let extent = image.extent
+        return image
+            .transformed(by: CGAffineTransform(translationX: -extent.midX, y: -extent.midY))
+            .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
     }
 
     /// Puts a base image on the frame as `state` says (Core Image
