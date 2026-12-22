@@ -760,4 +760,49 @@ final class OverlayExportTests: XCTestCase {
         let info = try await ExportService.inspect(url)
         XCTAssertFalse(info.hasAudio)
     }
+
+    // MARK: Rows
+
+    func testAHiddenRowIsLeftOutOfTheExport() async throws {
+        var project = try await makeBlueProject(named: "Hidden row")
+        let picture = try await MediaImporter.importImage(
+            at: try makeWhitePNG(named: "white.png", width: 200, height: 100),
+            originalName: "white.png", into: store.mediaDirectory(for: project.id)
+        )
+        project.media.append(picture)
+        let id = try TimelineEditor.addOverlay(
+            .image(mediaID: picture.id), at: .zero, size: 0.2, in: &project.timeline
+        )
+        var overlay = try XCTUnwrap(project.timeline.overlays.first { $0.id == id })
+        overlay.centerX = 0.25
+        overlay.centerY = 0.25
+        try TimelineEditor.updateOverlay(overlay, in: &project.timeline)
+
+        let shown = try await frame(of: try await export(project), atSeconds: 1.0)
+        XCTAssertTrue(shown.isWhite(320, 180), "the picture should show first, got \(shown.pixel(320, 180))")
+
+        TimelineEditor.setRowState(RowState(isHidden: true), of: .overlay(overlay.lane), in: &project.timeline)
+        let hidden = try await frame(of: try await export(project), atSeconds: 1.0)
+        XCTAssertTrue(hidden.isBlue(320, 180), "a hidden row must not be drawn, got \(hidden.pixel(320, 180))")
+        XCTAssertEqual(project.timeline.overlays.count, 1, "hiding keeps the item in the project")
+    }
+
+    func testAMutedSoundRowIsLeftOutOfTheExport() async throws {
+        var project = try await makeBlueProject(named: "Muted row")
+        let tone = try await MediaImporter.importAudio(
+            at: try makeTone(named: "tone.wav"), originalName: "tone.wav",
+            into: store.mediaDirectory(for: project.id)
+        )
+        project.media.append(tone)
+        let id = try TimelineEditor.addAudio(media: tone, at: .zero, in: &project.timeline)
+        let lane = try XCTUnwrap(project.timeline.audioClips.first { $0.id == id }).lane
+
+        let heard = try await ExportService.inspect(try await export(project))
+        XCTAssertTrue(heard.hasAudio, "the tone should be in the export first")
+
+        TimelineEditor.setRowState(RowState(isMuted: true), of: .audio(lane), in: &project.timeline)
+        let silent = try await ExportService.inspect(try await export(project))
+        XCTAssertFalse(silent.hasAudio, "a muted row must not be heard")
+        XCTAssertFalse(project.timeline.audioClips[0].isMuted, "the clip's own switch is untouched")
+    }
 }

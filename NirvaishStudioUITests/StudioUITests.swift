@@ -370,6 +370,64 @@ final class EditorFlowTests: StudioUITestCase {
         wait("Undo should take the transition away") { self.element("editor.join").label == "Add a transition" }
     }
 
+    /// Opens a row's menu and picks one of its switches.
+    private func switchRow(_ key: String, _ item: String, file: StaticString = #filePath, line: UInt = #line) {
+        let header = require("editor.row.\(key)", file: file, line: line)
+        header.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let choice = app.buttons[item]
+        XCTAssertTrue(choice.waitForExistence(timeout: 10), "\(item) is not in the row's menu", file: file, line: line)
+        choice.tap()
+    }
+
+    func testLockMuteAndHideRows() {
+        launch()
+        openDemo()
+        // The demo has two layer rows, the main row and one sound row.
+        for key in ["overlay-1", "overlay-0", "main", "audio-0"] {
+            let header = require("editor.row.\(key)")
+            XCTAssertTrue(header.label.hasSuffix("nothing switched on"), "\(key) starts as: \(header.label)")
+            XCTAssertTrue(screenBounds.contains(header.frame), "\(key) button is off the screen: \(header.frame)")
+        }
+        // Both the title and the picture are showing here, and the join is in view.
+        scrubForward(seconds: 1.2)
+        wait("both layers should be touchable on the preview") { self.all("editor.preview.overlay").count == 2 }
+        XCTAssertEqual(all("editor.join").count, 1)
+
+        // Hide the title's row: it leaves the picture.
+        switchRow("overlay-0", "Hide row")
+        wait("the row should say it is hidden") { self.element("editor.row.overlay-0").label.contains("hidden") }
+        wait("a hidden title has no place on the preview") { self.all("editor.preview.overlay").count == 1 }
+
+        // Mute the sound row. A layer row of titles has no sound to mute.
+        switchRow("audio-0", "Mute row")
+        wait("the row should say it is muted") { self.element("editor.row.audio-0").label.contains("muted") }
+
+        // Lock the main row: no transition button, and clips cannot be picked.
+        switchRow("main", "Lock row")
+        wait("the row should say it is locked") { self.element("editor.row.main").label.contains("locked") }
+        wait("a locked row offers no transition button") { self.all("editor.join").count == 0 }
+        let clip = all("editor.clip").element(boundBy: 0)
+        clip.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertFalse(clip.isSelected, "a clip on a locked row was selected")
+        snap("60-rows-hidden-muted-locked")
+
+        // The export says what it will leave out.
+        element("editor.export").tap()
+        let note = reveal("export.leftOut")
+        XCTAssertTrue(note.label.contains("1 row is hidden and 1 row is muted"), "the note says: \(note.label)")
+        snap("61-export-says-what-is-left-out")
+        element("export.close").tap()
+
+        // Unlock, and the row works again.
+        switchRow("main", "Unlock row")
+        wait("the transition button should come back") { self.all("editor.join").count == 1 }
+        // Each switch was one step: undo the unlock, the lock, the mute and the hide.
+        for _ in 0..<4 { element("editor.undo").tap() }
+        wait("Undo should show the title again") { self.all("editor.preview.overlay").count == 2 }
+        XCTAssertTrue(element("editor.row.audio-0").label.hasSuffix("nothing switched on"))
+    }
+
     func testPlaybackMovesThePlayhead() {
         launch()
         openDemo()

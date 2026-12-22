@@ -168,7 +168,13 @@ struct ExportSheet: View {
                 }
             }
         } footer: {
-            Text("Output: \(outputSize.width) × \(outputSize.height), \(project.timeline.duration.shortLabel) long. H.264 plays everywhere; HEVC makes a smaller file. Keep the app open while it exports; iOS may pause an export when the app is in the background.")
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Output: \(outputSize.width) × \(outputSize.height), \(project.timeline.duration.shortLabel) long. H.264 plays everywhere; HEVC makes a smaller file. Keep the app open while it exports; iOS may pause an export when the app is in the background.")
+                if let leftOut = project.timeline.leftOutSummary {
+                    Text(leftOut)
+                        .accessibilityIdentifier("export.leftOut")
+                }
+            }
         }
         if Self.deviceIsHot {
             Section {

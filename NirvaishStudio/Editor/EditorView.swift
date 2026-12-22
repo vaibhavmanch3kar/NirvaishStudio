@@ -215,7 +215,8 @@ struct EditorView: View {
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 3)
                                 .background(Theme.panel.opacity(0.85), in: RoundedRectangle(cornerRadius: 6))
-                                .padding(.leading, 6)
+                                // Clear of the row buttons at the left end.
+                                .padding(.leading, TimelineStrip.headerWidth(compact: true) + 6)
                                 .allowsHitTesting(false)
                         }
                 }

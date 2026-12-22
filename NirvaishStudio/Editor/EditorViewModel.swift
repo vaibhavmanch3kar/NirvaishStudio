@@ -173,8 +173,15 @@ final class EditorViewModel {
     /// Overlays showing at the playhead, lowest row first, each as it looks
     /// at this moment of its animation.
     var visibleOverlays: [Overlay] {
-        project.timeline.overlays
+        let timeline = project.timeline
+        return timeline.overlays
             .filter { playhead >= $0.start && playhead < $0.end }
+            // A hidden row is not in the picture, and a locked one is not
+            // to be moved, so neither gets a touch area.
+            .filter {
+                let state = timeline.state(of: .overlay($0.lane))
+                return !state.isHidden && !state.isLocked
+            }
             .sorted { $0.lane < $1.lane }
             .map { $0.resolved(at: localTime(in: $0)) }
     }
@@ -348,7 +355,7 @@ final class EditorViewModel {
         let snapshot = project
         let directory = mediaDirectory
         let size = snapshot.canvas.renderSize(shortSide: 720)
-        let structure = Structure(snapshot.timeline)
+        let structure = Structure(snapshot.timeline.rendered())
         rebuildTask = Task { [weak self] in
             do {
                 let built = try await CompositionBuilder.build(
@@ -409,7 +416,15 @@ final class EditorViewModel {
             Haptics.warning()
             return false
         }
+        // Checked before items are fitted to a shorter video: that fitting
+        // may shorten an item on a locked row, and is not the user's edit.
+        if before.lockedRowsDiffer(from: working) {
+            errorMessage = TimelineEditError.rowLocked.localizedDescription
+            Haptics.warning()
+            return false
+        }
         TimelineEditor.fitAttachments(&working)
+        working.pruneRowStates()
         guard working != before else { return false }
         history.record(before)
         project.timeline = working
@@ -431,6 +446,53 @@ final class EditorViewModel {
         case .clip(let id): return project.timeline.index(ofClip: id) != nil
         case .overlay(let id): return project.timeline.overlays.contains { $0.id == id }
         case .audio(let id): return project.timeline.audioClips.contains { $0.id == id }
+        }
+    }
+
+    // MARK: Rows
+
+    func rowState(_ row: TimelineRow) -> RowState {
+        project.timeline.state(of: row)
+    }
+
+    /// The row the selected item sits on.
+    func row(of selection: EditorSelection) -> TimelineRow? {
+        switch selection {
+        case .clip: return .main
+        case .overlay(let id): return project.timeline.row(ofOverlay: id)
+        case .audio(let id): return project.timeline.row(ofAudio: id)
+        }
+    }
+
+    func isLocked(_ selection: EditorSelection) -> Bool {
+        row(of: selection).map { rowState($0).isLocked } ?? false
+    }
+
+    /// Locks or unlocks a row. Locking lets go of anything selected on it.
+    func setRowLocked(_ locked: Bool, _ row: TimelineRow) {
+        changeRow(row) { $0.isLocked = locked }
+        if locked, let selection, self.row(of: selection) == row {
+            self.selection = nil
+        }
+    }
+
+    func setRowMuted(_ muted: Bool, _ row: TimelineRow) {
+        changeRow(row) { $0.isMuted = muted }
+    }
+
+    func setRowHidden(_ hidden: Bool, _ row: TimelineRow) {
+        changeRow(row) { $0.isHidden = hidden }
+    }
+
+    private func changeRow(_ row: TimelineRow, _ change: (inout RowState) -> Void) {
+        pause()
+        let changed = apply { timeline in
+            var state = timeline.state(of: row)
+            change(&state)
+            TimelineEditor.setRowState(state, of: row, in: &timeline)
+        }
+        if changed {
+            Haptics.tap()
         }
     }
 
@@ -599,6 +661,7 @@ final class EditorViewModel {
         } catch {
             return
         }
+        guard !snapshot.lockedRowsDiffer(from: working) else { return }
         guard working != project.timeline else { return }
         project.timeline = working
         if refreshPreview {
@@ -612,6 +675,7 @@ final class EditorViewModel {
         interactiveSnapshot = nil
         var finished = project.timeline
         TimelineEditor.fitAttachments(&finished)
+        finished.pruneRowStates()
         project.timeline = finished
         guard finished != snapshot else { return }
         history.record(snapshot)

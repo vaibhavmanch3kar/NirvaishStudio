@@ -1,6 +1,7 @@
 import Foundation
 
 enum TimelineEditError: LocalizedError, Equatable {
+    case rowLocked
     case clipNotFound
     case noClipAtPlayhead
     case tooCloseToEdge
@@ -19,6 +20,7 @@ enum TimelineEditError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
+        case .rowLocked: return "That row is locked. Unlock it with the button at its left end to change it."
         case .clipNotFound: return "That clip is no longer on the timeline."
         case .noClipAtPlayhead: return "Move the playhead over a clip first."
         case .tooCloseToEdge: return "The playhead is too close to the edge of the clip to split there."
@@ -346,10 +348,11 @@ enum TimelineEditor {
 
     /// The lowest row on which a new item would not overlap another.
     static func freeLane<Item: TimedItem>(
-        start: MediaTime, duration: MediaTime, among items: [Item], ignoring ignoredID: UUID? = nil
+        start: MediaTime, duration: MediaTime, among items: [Item], ignoring ignoredID: UUID? = nil,
+        avoiding lockedLanes: Set<Int> = []
     ) -> Int {
         var lane = 0
-        while items.contains(where: {
+        while lockedLanes.contains(lane) || items.contains(where: {
             $0.id != ignoredID && $0.lane == lane && $0.overlaps(start: start, duration: duration)
         }) {
             lane += 1
@@ -368,7 +371,7 @@ enum TimelineEditor {
         let start = time.clamped(.zero, max(.zero, total - minimumClipDuration))
         let duration = min(defaultOverlayDuration, total - start)
         var overlay = Overlay(content: content, start: start, duration: duration, size: size)
-        overlay.lane = freeLane(start: start, duration: duration, among: timeline.overlays)
+        overlay.lane = lane(for: overlay, among: timeline.overlays, row: TimelineRow.overlay, in: timeline)
         timeline.overlays.append(overlay)
         return overlay.id
     }
@@ -385,7 +388,7 @@ enum TimelineEditor {
         var overlay = Overlay(
             content: .video(mediaID: media.id), start: start, duration: duration, size: Overlay.defaultVideoSize
         )
-        overlay.lane = freeLane(start: start, duration: duration, among: timeline.overlays)
+        overlay.lane = lane(for: overlay, among: timeline.overlays, row: TimelineRow.overlay, in: timeline)
         timeline.overlays.append(overlay)
         return overlay.id
     }
@@ -399,7 +402,7 @@ enum TimelineEditor {
         let start = time.clamped(.zero, max(.zero, total - minimumClipDuration))
         let duration = min(media.duration, total - start)
         var clip = AudioClip(mediaID: media.id, start: start, sourceStart: .zero, duration: duration)
-        clip.lane = freeLane(start: start, duration: duration, among: timeline.audioClips)
+        clip.lane = lane(for: clip, among: timeline.audioClips, row: TimelineRow.audio, in: timeline)
         timeline.audioClips.append(clip)
         return clip.id
     }
@@ -408,7 +411,7 @@ enum TimelineEditor {
         guard let index = timeline.overlays.firstIndex(where: { $0.id == id }) else { throw TimelineEditError.itemNotFound }
         var item = timeline.overlays[index]
         item.start = newStart.clamped(.zero, max(.zero, timeline.duration - item.duration))
-        item.lane = freeLane(start: item.start, duration: item.duration, among: timeline.overlays, ignoring: id)
+        item.lane = lane(for: item, among: timeline.overlays, staying: true, row: TimelineRow.overlay, in: timeline)
         timeline.overlays[index] = item
     }
 
@@ -416,7 +419,7 @@ enum TimelineEditor {
         guard let index = timeline.audioClips.firstIndex(where: { $0.id == id }) else { throw TimelineEditError.itemNotFound }
         var item = timeline.audioClips[index]
         item.start = newStart.clamped(.zero, max(.zero, timeline.duration - item.duration))
-        item.lane = freeLane(start: item.start, duration: item.duration, among: timeline.audioClips, ignoring: id)
+        item.lane = lane(for: item, among: timeline.audioClips, staying: true, row: TimelineRow.audio, in: timeline)
         timeline.audioClips[index] = item
     }
 
@@ -451,7 +454,7 @@ enum TimelineEditor {
             }
             item.duration = (item.duration + delta).clamped(shortest, longest)
         }
-        item.lane = freeLane(start: item.start, duration: item.duration, among: timeline.overlays, ignoring: id)
+        item.lane = lane(for: item, among: timeline.overlays, staying: true, row: TimelineRow.overlay, in: timeline)
         timeline.overlays[index] = item
     }
 
@@ -480,7 +483,7 @@ enum TimelineEditor {
             item.duration = (item.duration + delta).clamped(shortest, longest)
         }
         clampFades(&item)
-        item.lane = freeLane(start: item.start, duration: item.duration, among: timeline.audioClips, ignoring: id)
+        item.lane = lane(for: item, among: timeline.audioClips, staying: true, row: TimelineRow.audio, in: timeline)
         timeline.audioClips[index] = item
     }
 
@@ -502,7 +505,7 @@ enum TimelineEditor {
         copy.id = UUID()
         copy.centerX = min(copy.centerX + 0.05, 1)
         copy.centerY = min(copy.centerY + 0.05, 1)
-        copy.lane = freeLane(start: copy.start, duration: copy.duration, among: timeline.overlays)
+        copy.lane = lane(for: copy, among: timeline.overlays, row: TimelineRow.overlay, in: timeline)
         timeline.overlays.append(copy)
         return copy.id
     }
@@ -511,7 +514,7 @@ enum TimelineEditor {
     static func duplicateAudio(id: UUID, in timeline: inout Timeline) throws -> UUID {
         guard var copy = timeline.audioClips.first(where: { $0.id == id }) else { throw TimelineEditError.itemNotFound }
         copy.id = UUID()
-        copy.lane = freeLane(start: copy.start, duration: copy.duration, among: timeline.audioClips)
+        copy.lane = lane(for: copy, among: timeline.audioClips, row: TimelineRow.audio, in: timeline)
         timeline.audioClips.append(copy)
         return copy.id
     }
@@ -617,7 +620,7 @@ enum TimelineEditor {
         let start = timeline.startTime(ofClipAt: index)
         var audio = AudioClip(mediaID: clip.mediaID, start: start, sourceStart: clip.sourceStart, duration: clip.duration)
         audio.volume = clip.volume
-        audio.lane = freeLane(start: start, duration: clip.duration, among: timeline.audioClips)
+        audio.lane = lane(for: audio, among: timeline.audioClips, row: TimelineRow.audio, in: timeline)
         timeline.audioClips.append(audio)
         timeline.clips[index].isMuted = true
         return audio.id
@@ -690,7 +693,7 @@ enum TimelineEditor {
             caption.text = line.text
             var overlay = Overlay(content: .text(caption), start: start, duration: end - start, size: 0.045)
             overlay.centerY = 0.84
-            overlay.lane = freeLane(start: start, duration: overlay.duration, among: timeline.overlays)
+            overlay.lane = lane(for: overlay, among: timeline.overlays, row: TimelineRow.overlay, in: timeline)
             timeline.overlays.append(overlay)
             added.append(overlay.id)
         }

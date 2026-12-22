@@ -263,3 +263,83 @@ struct TransitionSheet: View {
         }
     }
 }
+
+/// The button at the left end of a row. Its picture says what is switched
+/// on; tapping it offers lock, mute and hide for that row.
+struct RowHeader: View {
+    let row: TimelineRow
+    let state: RowState
+    /// Whether anything on the row makes sound.
+    let hasSound: Bool
+    let canHide: Bool
+    /// The whole button, so all of it can be tapped.
+    let size: CGSize
+    let onLock: (Bool) -> Void
+    let onMute: (Bool) -> Void
+    let onHide: (Bool) -> Void
+
+    private var symbol: String {
+        if state.isLocked { return "lock.fill" }
+        if state.isHidden { return "eye.slash.fill" }
+        if state.isMuted { return "speaker.slash.fill" }
+        switch row {
+        case .overlay: return "square.stack"
+        case .main: return "film"
+        case .audio: return "music.note"
+        }
+    }
+
+    private var spokenState: String {
+        var parts: [String] = []
+        if state.isLocked { parts.append("locked") }
+        if state.isHidden { parts.append("hidden") }
+        if state.isMuted { parts.append("muted") }
+        return parts.isEmpty ? "nothing switched on" : parts.joined(separator: ", ")
+    }
+
+    var body: some View {
+        Menu {
+            Button {
+                onLock(!state.isLocked)
+            } label: {
+                Label(state.isLocked ? "Unlock row" : "Lock row", systemImage: state.isLocked ? "lock.open" : "lock")
+            }
+            if hasSound {
+                Button {
+                    onMute(!state.isMuted)
+                } label: {
+                    Label(
+                        state.isMuted ? "Unmute row" : "Mute row",
+                        systemImage: state.isMuted ? "speaker.wave.2" : "speaker.slash"
+                    )
+                }
+            }
+            if canHide {
+                Button {
+                    onHide(!state.isHidden)
+                } label: {
+                    Label(state.isHidden ? "Show row" : "Hide row", systemImage: state.isHidden ? "eye" : "eye.slash")
+                }
+            }
+        } label: {
+            ZStack(alignment: .bottomTrailing) {
+                Image(systemName: symbol)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(state.isDefault ? Color.white.opacity(0.6) : Theme.accent)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // More than one thing switched on: a dot says the picture is not the whole story.
+                if [state.isLocked, state.isHidden, state.isMuted].filter({ $0 }).count > 1 {
+                    Circle()
+                        .fill(Theme.accent)
+                        .frame(width: 4, height: 4)
+                        .padding(3)
+                }
+            }
+            .frame(width: size.width, height: size.height)
+            .contentShape(Rectangle())
+        }
+        // Said in one piece: a menu button does not always pass on a value.
+        .accessibilityLabel("\(row.title), \(spokenState)")
+        .accessibilityIdentifier("editor.row.\(row.key)")
+    }
+}

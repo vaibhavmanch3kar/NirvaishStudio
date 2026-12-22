@@ -27,6 +27,9 @@ struct TimelineStrip: View {
     private var audioLanes: Int { model.project.timeline.audioLaneCount }
 
     private var rulerHeight: CGFloat { compact ? 14 : 16 }
+    /// The column of row buttons at the left end.
+    static func headerWidth(compact: Bool) -> CGFloat { compact ? 28 : 32 }
+    private var headerWidth: CGFloat { Self.headerWidth(compact: compact) }
 
     private var stripHeight: CGFloat {
         (compact ? 16 : 24) + clipHeight + CGFloat(overlayLanes + audioLanes) * (laneHeight + laneSpacing)
@@ -34,20 +37,50 @@ struct TimelineStrip: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TimelineRulerView(
-                offset: offsetX,
-                pixelsPerSecond: model.pixelsPerSecond,
-                duration: model.duration.seconds
-            )
+            HStack(spacing: 0) {
+                Theme.rail.frame(width: headerWidth)
+                TimelineRulerView(
+                    offset: offsetX,
+                    pixelsPerSecond: model.pixelsPerSecond,
+                    duration: model.duration.seconds
+                )
+            }
             .frame(height: rulerHeight)
-            rows
-                .frame(height: stripHeight)
+            HStack(spacing: 0) {
+                rowHeaders
+                rows
+            }
+            .frame(height: stripHeight)
         }
         .background(Theme.panel)
         // Nothing may be edited or scrubbed while a voice-over is recorded.
         .allowsHitTesting(!model.isRecordingVoice)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("editor.timeline")
+    }
+
+    /// One button per row, lined up with the rows beside it. It shows what
+    /// is switched on for the row and opens the switches.
+    private var rowHeaders: some View {
+        let timeline = model.project.timeline
+        return VStack(spacing: laneSpacing) {
+            ForEach(timeline.rows, id: \.self) { row in
+                RowHeader(
+                    row: row,
+                    state: timeline.state(of: row),
+                    hasSound: timeline.rowHasSound(row),
+                    canHide: timeline.rowCanBeHidden(row),
+                    size: CGSize(width: headerWidth, height: row == .main ? clipHeight : laneHeight),
+                    onLock: { model.setRowLocked($0, row) },
+                    onMute: { model.setRowMuted($0, row) },
+                    onHide: { model.setRowHidden($0, row) }
+                )
+                .frame(width: headerWidth, height: row == .main ? clipHeight : laneHeight)
+            }
+        }
+        .frame(width: headerWidth)
+        .frame(maxHeight: .infinity)
+        .background(Theme.rail)
     }
 
     private var rows: some View {
@@ -59,7 +92,7 @@ struct TimelineStrip: View {
                 VStack(alignment: .leading, spacing: laneSpacing) {
                     // Highest row first, because it is drawn on top in the video.
                     ForEach((0..<overlayLanes).reversed(), id: \.self) { lane in
-                        laneRow(width: rowWidth) {
+                        laneRow(width: rowWidth, state: model.rowState(.overlay(lane))) {
                             ForEach(model.project.timeline.overlays.filter { $0.lane == lane }) { overlay in
                                 LaneItemCell(
                                     title: model.title(for: overlay),
@@ -85,7 +118,7 @@ struct TimelineStrip: View {
 
                     // Clips are placed by their start time, because during a
                     // transition two neighbours share the same stretch.
-                    laneRow(width: rowWidth, height: clipHeight) {
+                    laneRow(width: rowWidth, height: clipHeight, state: model.rowState(.main)) {
                         ForEach(Array(model.project.timeline.clips.enumerated()), id: \.element.id) { index, clip in
                             ClipCell(
                                 clip: clip,
@@ -114,11 +147,12 @@ struct TimelineStrip: View {
                     }
 
                     ForEach(0..<audioLanes, id: \.self) { lane in
-                        laneRow(width: rowWidth) {
+                        laneRow(width: rowWidth, state: model.rowState(.audio(lane))) {
                             ForEach(model.project.timeline.audioClips.filter { $0.lane == lane }) { audio in
                                 LaneItemCell(
                                     title: model.title(for: audio),
-                                    systemImage: audio.isMuted || audio.volume == 0 ? "speaker.slash.fill" : "music.note",
+                                    systemImage: audio.isMuted || audio.volume == 0 || model.rowState(.audio(lane)).isMuted
+                                        ? "speaker.slash.fill" : "music.note",
                                     color: Theme.audioItem,
                                     kindLabel: "Audio",
                                     width: CGFloat(audio.duration.seconds) * pps,
@@ -206,7 +240,7 @@ struct TimelineStrip: View {
     /// for it, and neither is selected (its trim handle sits there then).
     private func showsJoin(beforeClipAt index: Int, pixelsPerSecond: CGFloat) -> Bool {
         let clips = model.project.timeline.clips
-        guard index > 0, index < clips.count else { return false }
+        guard index > 0, index < clips.count, !model.rowState(.main).isLocked else { return false }
         let before = clips[index - 1]
         let after = clips[index]
         if model.selection == .clip(before.id) || model.selection == .clip(after.id) { return false }
@@ -223,7 +257,7 @@ struct TimelineStrip: View {
 
     /// The length of a clip's file when its sound is worth drawing.
     private func soundLength(of clip: Clip) -> MediaTime? {
-        guard !clip.isFreezeFrame, !clip.isMuted, clip.volume > 0,
+        guard !clip.isFreezeFrame, !clip.isMuted, clip.volume > 0, !model.rowState(.main).isMuted,
               let file = model.mediaFile(id: clip.mediaID), file.hasAudio else { return nil }
         return file.duration
     }
@@ -242,14 +276,21 @@ struct TimelineStrip: View {
 
     /// One row of freely placed items, as wide as the whole timeline.
     private func laneRow<Content: View>(
-        width: CGFloat, height: CGFloat? = nil, @ViewBuilder content: () -> Content
+        width: CGFloat, height: CGFloat? = nil, state: RowState = RowState(),
+        @ViewBuilder content: () -> Content
     ) -> some View {
         let rowHeight = height ?? laneHeight
         return ZStack(alignment: .leading) {
-            Color.clear.frame(width: width, height: rowHeight)
+            // A locked row is faintly lit along its whole length.
+            (state.isLocked ? Color.white.opacity(0.06) : Color.clear)
+                .frame(width: width, height: rowHeight)
             content()
         }
         .frame(width: width, height: rowHeight, alignment: .leading)
+        // Hidden rows fade most; muted ones a little.
+        .opacity(state.isHidden ? 0.35 : (state.isMuted ? 0.7 : 1))
+        // Nothing on a locked row can be picked up.
+        .allowsHitTesting(!state.isLocked)
     }
 }
 

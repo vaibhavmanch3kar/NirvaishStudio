@@ -517,11 +517,14 @@ struct Timeline: Codable, Equatable, Sendable {
     var tracks: [Track] = [Track()]
     var overlays: [Overlay] = []
     var audioClips: [AudioClip] = []
+    /// Rows that are locked, muted or hidden, by `TimelineRow.key`. A row
+    /// with nothing switched on has no entry.
+    var rowStates: [String: RowState] = [:]
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
-        case tracks, overlays, audioClips
+        case tracks, overlays, audioClips, rowStates
     }
 
     init(from decoder: Decoder) throws {
@@ -530,6 +533,8 @@ struct Timeline: Codable, Equatable, Sendable {
         // Added in format 2.
         overlays = try container.decodeIfPresent([Overlay].self, forKey: .overlays) ?? []
         audioClips = try container.decodeIfPresent([AudioClip].self, forKey: .audioClips) ?? []
+        // Added in format 6.
+        rowStates = try container.decodeIfPresent([String: RowState].self, forKey: .rowStates) ?? [:]
     }
 
     /// Clips of the main video track.
@@ -609,7 +614,8 @@ struct Project: Codable, Equatable, Identifiable, Sendable {
     /// 3: adds clip speed, framing, looks, transitions, presets and guides.
     /// 4: adds keyframes, clip motion, green screen and audio roles.
     /// 5: adds speed ramps, still frames, reversed clips and videos on top.
-    static let currentFormatVersion = 5
+    /// 6: adds locked, muted and hidden rows.
+    static let currentFormatVersion = 6
 
     var formatVersion: Int = Project.currentFormatVersion
     var id: UUID = UUID()

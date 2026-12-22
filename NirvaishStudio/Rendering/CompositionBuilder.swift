@@ -182,6 +182,10 @@ enum CompositionBuilder {
         renderSize: PixelSize,
         frameRate: Int
     ) async throws -> BuiltComposition {
+        // Hidden rows are left out and muted rows are silent, in the preview
+        // and in the export alike.
+        var project = project
+        project.timeline = project.timeline.rendered()
         let timeline = project.timeline
         let clips = timeline.clips
         guard !clips.isEmpty else { throw CompositionError.emptyTimeline }
