@@ -58,7 +58,11 @@ jobs:
           printf '%s' "$KEY_TEXT" > "$RUNNER_TEMP/keys/AuthKey_$KEY_ID.p8"
           chmod 600 "$RUNNER_TEMP/keys/AuthKey_$KEY_ID.p8"
 
-      - name: Archive, signed by Apple's servers
+      # The archive is made unsigned. Signing it here would need a
+      # development profile, and Apple only makes one for a team that has a
+      # registered device (first run, 22 December 2026: "Your team has no
+      # devices"). The next step signs it for the App Store, which needs none.
+      - name: Archive, not yet signed
         run: |
           set -o pipefail
           xcodebuild archive \
@@ -67,16 +71,14 @@ jobs:
             -configuration Release \
             -destination "generic/platform=iOS" \
             -archivePath "$RUNNER_TEMP/NirvaishStudio.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_$KEY_ID.p8" \
-            -authenticationKeyID "$KEY_ID" \
-            -authenticationKeyIssuerID "$ISSUER_ID" \
             DEVELOPMENT_TEAM="$TEAM_ID" \
-            CODE_SIGN_STYLE=Automatic \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             | tee archive.log
 
-      - name: Make the signed file and, if asked, send it to TestFlight
+      - name: Sign it for the App Store and, if asked, send it to TestFlight
         run: |
           set -o pipefail
           destination=export
