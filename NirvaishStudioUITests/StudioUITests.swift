@@ -64,6 +64,20 @@ class StudioUITestCase: XCTestCase {
         XCTAssertTrue(all("editor.clip").firstMatch.waitForExistence(timeout: 30), "no clips in the editor", file: file, line: line)
     }
 
+    /// The whole screen, in the points that element positions are given in.
+    /// On an iPhone whose screen size is newer than the Xcode the app was
+    /// built with, the app is shown slightly enlarged: positions are then in
+    /// screen points while the app still reports its own, smaller, size. The
+    /// size of a screenshot is always the real screen.
+    var screenBounds: CGRect {
+        var size = XCUIScreen.main.screenshot().image.size
+        let reported = app.frame.size
+        if (reported.width > reported.height) != (size.width > size.height) {
+            size = CGSize(width: size.height, height: size.width)
+        }
+        return CGRect(origin: .zero, size: size).union(app.frame)
+    }
+
     /// Taps a tool in the row under the timeline, scrolling the row first if
     /// the tool is off the edge of the screen.
     func tapTool(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -80,9 +94,9 @@ class StudioUITestCase: XCTestCase {
             ? selectionRow : element("editor.tools")
         // Compared by position: asking whether an off-screen button can be
         // tapped is itself reported as a failure.
-        let screen = app.frame
+        let screen = screenBounds
         var tries = 0
-        while (tool.frame.minX < screen.minX || tool.frame.maxX > screen.maxX) && tries < 6 {
+        while row.exists && (tool.frame.minX < screen.minX || tool.frame.maxX > screen.maxX) && tries < 6 {
             if tool.frame.midX > screen.midX {
                 row.swipeLeft()
             } else {
@@ -102,7 +116,7 @@ class StudioUITestCase: XCTestCase {
     /// Fails for every tool that is not wholly on the screen as it stands,
     /// without any scrolling.
     func assertEveryToolIsOnScreen(_ when: String, file: StaticString = #filePath, line: UInt = #line) {
-        let screen = app.frame
+        let screen = screenBounds
         for identifier in StudioUITestCase.mainTools + StudioUITestCase.selectionTools {
             let tool = element(identifier)
             guard tool.exists else {
@@ -217,7 +231,7 @@ final class LayoutTests: StudioUITestCase {
         // to come onto the screen when the row is scrolled.
         scrollToolOntoScreen("editor.tool.moveLater")
         XCTAssertTrue(
-            app.frame.contains(element("editor.tool.moveLater").frame),
+            screenBounds.contains(element("editor.tool.moveLater").frame),
             "the last tool cannot be scrolled onto the screen with large text"
         )
         snap("09b-editor-large-text-tools-scrolled")
@@ -384,9 +398,10 @@ final class EditorFlowTests: StudioUITestCase {
     @discardableResult
     func reveal(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let found = element(identifier)
+        let screen = screenBounds
         for _ in 0..<8 {
-            if found.exists, found.frame.height > 0, app.frame.contains(found.frame),
-               found.frame.maxY < app.frame.maxY - 40 {
+            if found.exists, found.frame.height > 0, screen.contains(found.frame),
+               found.frame.maxY < screen.maxY - 40 {
                 return found
             }
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))

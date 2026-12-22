@@ -80,7 +80,8 @@ enum CompositionBuilder {
         /// its share of the clip's time.
         init(range: CMTimeRange, start: CMTime, duration: CMTime, shares: [Double]) {
             guard shares.count > 1 else {
-                self.init(range: range, start: start, duration: duration)
+                source = [range.start, range.end]
+                timeline = [start, start + duration]
                 return
             }
             var sourcePoints = [range.start]
