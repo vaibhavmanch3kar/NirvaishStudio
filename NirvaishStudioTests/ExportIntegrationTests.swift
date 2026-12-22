@@ -18,7 +18,8 @@ enum FixtureVideo {
         fps: Int32 = 30,
         red: UInt8,
         green: UInt8,
-        blue: UInt8
+        blue: UInt8,
+        secondHalf: (red: UInt8, green: UInt8, blue: UInt8)? = nil
     ) async throws {
         try? FileManager.default.removeItem(at: url)
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
@@ -55,7 +56,11 @@ enum FixtureVideo {
                 }
                 if Date() > deadline { throw FixtureError(message: "Writer never became ready") }
             }
-            let buffer = try makeBuffer(width: width, height: height, red: red, green: green, blue: blue)
+            // With `secondHalf`, the colour changes half-way through.
+            let colour = frame >= frameCount / 2 ? (secondHalf ?? (red, green, blue)) : (red, green, blue)
+            let buffer = try makeBuffer(
+                width: width, height: height, red: colour.0, green: colour.1, blue: colour.2
+            )
             let time = CMTime(value: CMTimeValue(frame), timescale: fps)
             guard adaptor.append(buffer, withPresentationTime: time) else {
                 throw FixtureError(message: "append failed: \(String(describing: writer.error))")

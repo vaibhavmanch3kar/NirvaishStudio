@@ -359,11 +359,13 @@ final class FormatFiveTests: XCTestCase {
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(project)) as? [String: Any])
         json["formatVersion"] = 4
         var saved = try XCTUnwrap(json["timeline"] as? [String: Any])
-        var clips = try XCTUnwrap(saved["clips"] as? [[String: Any]])
+        var tracks = try XCTUnwrap(saved["tracks"] as? [[String: Any]])
+        var clips = try XCTUnwrap(tracks[0]["clips"] as? [[String: Any]])
         XCTAssertNotNil(clips[0].removeValue(forKey: "isFreezeFrame"))
         clips[0].removeValue(forKey: "speedRamp")
         clips[0].removeValue(forKey: "reversedFrom")
-        saved["clips"] = clips
+        tracks[0]["clips"] = clips
+        saved["tracks"] = tracks
         var overlays = try XCTUnwrap(saved["overlays"] as? [[String: Any]])
         XCTAssertNotNil(overlays[0].removeValue(forKey: "sourceStart"))
         XCTAssertNotNil(overlays[0].removeValue(forKey: "volume"))
@@ -514,38 +516,29 @@ final class Phase6ExportTests: XCTestCase {
     }
 
     /// A two-second video, red for its first second and blue for its second.
-    /// With `withSound`, a tone plays during the red second only.
+    /// With `withSound`, a tone plays during the red second only: the video
+    /// and the tone are put together by the app's own export.
     private func makeRedThenBlue(withSound: Bool = false) async throws -> URL {
-        let red = root.appendingPathComponent("red-\(UUID().uuidString).mov")
-        let blue = root.appendingPathComponent("blue-\(UUID().uuidString).mov")
-        try await FixtureVideo.make(at: red, width: 640, height: 360, seconds: 1, red: 255, green: 0, blue: 0)
-        try await FixtureVideo.make(at: blue, width: 640, height: 360, seconds: 1, red: 0, green: 0, blue: 255)
+        let silent = root.appendingPathComponent("red-then-blue-\(UUID().uuidString).mov")
+        try await FixtureVideo.make(
+            at: silent, width: 640, height: 360, seconds: 2, red: 255, green: 0, blue: 0,
+            secondHalf: (red: 0, green: 0, blue: 255)
+        )
+        guard withSound else { return silent }
 
-        let composition = AVMutableComposition()
-        let track = try XCTUnwrap(composition.addMutableTrack(
-            withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid
-        ))
-        var cursor = CMTime.zero
-        for url in [red, blue] {
-            let found = try await AVURLAsset(url: url).loadTracks(withMediaType: .video).first
-            let source = try XCTUnwrap(found)
-            let range = try await source.load(.timeRange)
-            try track.insertTimeRange(range, of: source, at: cursor)
-            cursor = cursor + range.duration
-        }
-        if withSound {
-            let tone = AVURLAsset(url: try makeTone(seconds: 2, toneSeconds: 1))
-            let found = try await tone.loadTracks(withMediaType: .audio).first
-            let source = try XCTUnwrap(found)
-            let sound = try XCTUnwrap(composition.addMutableTrack(
-                withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid
-            ))
-            try sound.insertTimeRange(CMTimeRange(start: .zero, duration: cursor), of: source, at: .zero)
-        }
-        let output = root.appendingPathComponent("red-then-blue-\(UUID().uuidString).mov")
-        let session = try XCTUnwrap(AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetHighestQuality))
-        try await session.export(to: output, as: .mov)
-        return output
+        var project = try store.create(name: "Fixture", canvas: .landscape16x9, frameRate: 30)
+        let media = try await importVideo(at: silent, named: "two", into: &project)
+        try TimelineEditor.append(TimelineEditor.makeClip(for: media), to: &project.timeline)
+        let tone = try await MediaImporter.importAudio(
+            at: try makeTone(seconds: 2, toneSeconds: 1), originalName: "tone.wav",
+            into: store.mediaDirectory(for: project.id)
+        )
+        project.media.append(tone)
+        _ = try TimelineEditor.addAudio(media: tone, at: .zero, in: &project.timeline)
+        let exported = try await export(project)
+        let kept = root.appendingPathComponent("red-then-blue-sound-\(UUID().uuidString).mp4")
+        try FileManager.default.copyItem(at: exported, to: kept)
+        return kept
     }
 
     private func importVideo(at url: URL, named name: String, into project: inout Project) async throws -> MediaItem {
