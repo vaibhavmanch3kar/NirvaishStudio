@@ -48,16 +48,33 @@ enum OverlayRenderer {
     private static func layout(_ style: TextStyle, fontSize: CGFloat, maxWidth: CGFloat) -> TextLayout {
         let size = max(fontSize, 4)
         let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = .center
+        switch style.alignment {
+        case .leading: paragraph.alignment = .left
+        case .center: paragraph.alignment = .center
+        case .trailing: paragraph.alignment = .right
+        }
         paragraph.lineBreakMode = .byWordWrapping
+        paragraph.lineSpacing = size * CGFloat(style.lineSpacing)
 
         var attributes: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: size, weight: style.isBold ? .bold : .regular),
+            .font: font(for: style, size: size),
             .foregroundColor: UIColor(
                 red: style.color.red, green: style.color.green, blue: style.color.blue, alpha: style.color.alpha
             ),
             .paragraphStyle: paragraph,
         ]
+        if style.isItalic {
+            attributes[.obliqueness] = 0.2
+        }
+        if style.letterSpacing != 0 {
+            attributes[.kern] = size * CGFloat(style.letterSpacing)
+        }
+        if style.outline > 0 {
+            // A negative width draws the line and keeps the letter filled.
+            // The width is a percentage of the letter size.
+            attributes[.strokeWidth] = -(1.5 + 4.5 * min(style.outline, 1))
+            attributes[.strokeColor] = style.outlineIsLight ? UIColor.white : UIColor.black
+        }
         if style.hasShadow {
             let shadow = NSShadow()
             shadow.shadowColor = UIColor.black.withAlphaComponent(0.7)
@@ -75,8 +92,24 @@ enum OverlayRenderer {
         return TextLayout(
             attributed: attributed,
             textSize: CGSize(width: ceil(bounds.width), height: ceil(bounds.height)),
-            padding: ceil(size * 0.3)
+            // Room for the shadow, the lean of slanted letters and the outline.
+            padding: ceil(size * (style.isItalic || style.outline > 0 ? 0.36 : 0.3))
         )
+    }
+
+    /// Apple's system face in the chosen design. A design that is missing
+    /// falls back to the standard face.
+    private static func font(for style: TextStyle, size: CGFloat) -> UIFont {
+        let base = UIFont.systemFont(ofSize: size, weight: style.isBold ? .bold : .regular)
+        let design: UIFontDescriptor.SystemDesign
+        switch style.face {
+        case .standard: return base
+        case .rounded: design = .rounded
+        case .serif: design = .serif
+        case .mono: design = .monospaced
+        }
+        guard let descriptor = base.fontDescriptor.withDesign(design) else { return base }
+        return UIFont(descriptor: descriptor, size: size)
     }
 
     static func textPixelSize(_ style: TextStyle, fontSize: CGFloat, maxWidth: CGFloat) -> CGSize {
@@ -84,7 +117,7 @@ enum OverlayRenderer {
     }
 
     static func textImage(_ style: TextStyle, fontSize: CGFloat, maxWidth: CGFloat) -> CGImage? {
-        let key = "text|\(style.text)|\(style.color.red),\(style.color.green),\(style.color.blue),\(style.color.alpha)|\(style.isBold)|\(style.hasBackground)|\(style.hasShadow)|\(Int(fontSize.rounded()))|\(Int(maxWidth.rounded()))" as NSString
+        let key = "text|\(style.text)|\(style.color.red),\(style.color.green),\(style.color.blue),\(style.color.alpha)|\(style.isBold)|\(style.hasBackground)|\(style.hasShadow)|\(style.face.rawValue)|\(style.isItalic)|\(style.alignment.rawValue)|\(style.outline)|\(style.letterSpacing)|\(style.lineSpacing)|\(Int(fontSize.rounded()))|\(Int(maxWidth.rounded()))" as NSString
         if let hit = cache.object(forKey: key) {
             return hit.image
         }

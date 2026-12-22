@@ -254,6 +254,51 @@ struct RGBAColor: Codable, Equatable, Sendable {
     ]
 }
 
+/// The kinds of lettering a title can use. All are Apple's system faces, so
+/// nothing has to be licensed or shipped. Marathi and Hindi are drawn with
+/// the system's Devanagari face whichever is chosen.
+enum TextFace: String, Codable, CaseIterable, Identifiable, Sendable {
+    case standard
+    case rounded
+    case serif
+    case mono
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .standard: return "Standard"
+        case .rounded: return "Rounded"
+        case .serif: return "Serif"
+        case .mono: return "Typewriter"
+        }
+    }
+}
+
+enum TextAlignmentChoice: String, Codable, CaseIterable, Identifiable, Sendable {
+    case leading
+    case center
+    case trailing
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .leading: return "Left"
+        case .center: return "Centre"
+        case .trailing: return "Right"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .leading: return "text.alignleft"
+        case .center: return "text.aligncenter"
+        case .trailing: return "text.alignright"
+        }
+    }
+}
+
 struct TextStyle: Codable, Equatable, Sendable {
     var text: String
     var color: RGBAColor = .white
@@ -261,6 +306,50 @@ struct TextStyle: Codable, Equatable, Sendable {
     /// A dark rounded box behind the text.
     var hasBackground: Bool = false
     var hasShadow: Bool = true
+    var face: TextFace = .standard
+    /// Slanted. Done by leaning the letters, so it works in every script.
+    var isItalic: Bool = false
+    /// Only seen when the text runs to more than one line.
+    var alignment: TextAlignmentChoice = .center
+    /// A line round each letter, 0 (none) to 1 (heavy). Dark round light
+    /// letters and light round dark ones.
+    var outline: Double = 0
+    /// Extra room between letters, as a share of the letter size.
+    var letterSpacing: Double = 0
+    /// Extra room between lines, as a share of the letter size.
+    var lineSpacing: Double = 0
+
+    static let outlineRange = 0.0...1.0
+    static let letterSpacingRange = -0.05...0.4
+    static let lineSpacingRange = 0.0...1.0
+
+    /// Light letters get a dark outline and dark letters a light one.
+    var outlineIsLight: Bool {
+        0.299 * color.red + 0.587 * color.green + 0.114 * color.blue < 0.4
+    }
+}
+
+extension TextStyle {
+    /// Projects saved before these settings existed open with the defaults.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        text = try values.decode(String.self, forKey: .text)
+        color = try values.decodeIfPresent(RGBAColor.self, forKey: .color) ?? .white
+        isBold = try values.decodeIfPresent(Bool.self, forKey: .isBold) ?? true
+        hasBackground = try values.decodeIfPresent(Bool.self, forKey: .hasBackground) ?? false
+        hasShadow = try values.decodeIfPresent(Bool.self, forKey: .hasShadow) ?? true
+        // A face or alignment this version does not know falls back.
+        face = (try? values.decodeIfPresent(TextFace.self, forKey: .face)) ?? .standard
+        isItalic = try values.decodeIfPresent(Bool.self, forKey: .isItalic) ?? false
+        alignment = (try? values.decodeIfPresent(TextAlignmentChoice.self, forKey: .alignment)) ?? .center
+        let number: (CodingKeys, ClosedRange<Double>) throws -> Double = { key, range in
+            let value = try values.decodeIfPresent(Double.self, forKey: key) ?? 0
+            return value.isFinite ? min(max(value, range.lowerBound), range.upperBound) : 0
+        }
+        outline = try number(.outline, Self.outlineRange)
+        letterSpacing = try number(.letterSpacing, Self.letterSpacingRange)
+        lineSpacing = try number(.lineSpacing, Self.lineSpacingRange)
+    }
 }
 
 enum OverlayContent: Codable, Equatable, Sendable {

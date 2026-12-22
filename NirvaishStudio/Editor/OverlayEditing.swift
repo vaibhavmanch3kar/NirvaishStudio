@@ -95,7 +95,45 @@ struct OverlayEditorSheet: View {
                             .focused($textFocused)
                             .accessibilityIdentifier("overlay.text.field")
                         swatches
+                    }
+                    Section("Lettering") {
+                        Picker("Typeface", selection: style.face) {
+                            ForEach(TextFace.allCases) { face in
+                                Text(face.title).tag(face)
+                            }
+                        }
+                        .accessibilityIdentifier("overlay.text.face")
                         Toggle("Bold", isOn: style.isBold)
+                        Toggle("Slanted", isOn: style.isItalic)
+                            .accessibilityIdentifier("overlay.text.italic")
+                        Picker("Lines of text", selection: style.alignment) {
+                            ForEach(TextAlignmentChoice.allCases) { choice in
+                                Text(choice.title).tag(choice)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .accessibilityIdentifier("overlay.text.alignment")
+                        LabeledSlider(
+                            title: "Outline",
+                            value: style.outline,
+                            range: TextStyle.outlineRange,
+                            display: "\(Int((style.wrappedValue.outline * 100).rounded()))%",
+                            identifier: "overlay.text.outline"
+                        )
+                        LabeledSlider(
+                            title: "Letters",
+                            value: style.letterSpacing,
+                            range: TextStyle.letterSpacingRange,
+                            display: "\(Int((style.wrappedValue.letterSpacing * 100).rounded()))%",
+                            identifier: "overlay.text.letterSpacing"
+                        )
+                        LabeledSlider(
+                            title: "Lines",
+                            value: style.lineSpacing,
+                            range: TextStyle.lineSpacingRange,
+                            display: "\(Int((style.wrappedValue.lineSpacing * 100).rounded()))%",
+                            identifier: "overlay.text.lineSpacing"
+                        )
                         Toggle("Dark box behind the text", isOn: style.hasBackground)
                         Toggle("Shadow", isOn: style.hasShadow)
                     }

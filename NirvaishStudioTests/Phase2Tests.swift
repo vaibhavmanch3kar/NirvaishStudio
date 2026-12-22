@@ -333,6 +333,51 @@ final class OverlayRendererTests: XCTestCase {
         XCTAssertEqual(CGFloat(image.height), size.height, accuracy: 1)
     }
 
+    func testEachLetteringSettingChangesWhatIsDrawn() throws {
+        let plain = TextStyle(text: "Nirvaish नमस्ते\nStudio", hasShadow: false)
+        let plainImage = try XCTUnwrap(OverlayRenderer.textImage(plain, fontSize: 60, maxWidth: 1000))
+        let plainSize = OverlayRenderer.textPixelSize(plain, fontSize: 60, maxWidth: 1000)
+
+        var changes: [(String, TextStyle)] = []
+        for face in TextFace.allCases where face != .standard {
+            var style = plain; style.face = face; changes.append((face.title, style))
+        }
+        var slanted = plain; slanted.isItalic = true; changes.append(("slanted", slanted))
+        var left = plain; left.alignment = .leading; changes.append(("left", left))
+        var right = plain; right.alignment = .trailing; changes.append(("right", right))
+        var outlined = plain; outlined.outline = 1; changes.append(("outline", outlined))
+        for (name, style) in changes {
+            let image = try XCTUnwrap(OverlayRenderer.textImage(style, fontSize: 60, maxWidth: 1000), name)
+            XCTAssertGreaterThan(inkedPixels(in: image), 500, name)
+            XCTAssertNotEqual(image.dataProvider?.data as Data?, plainImage.dataProvider?.data as Data?, "\(name) drew the same picture as plain text")
+        }
+
+        var wide = plain; wide.letterSpacing = 0.3
+        XCTAssertGreaterThan(OverlayRenderer.textPixelSize(wide, fontSize: 60, maxWidth: 2000).width, plainSize.width + 60)
+        var tall = plain; tall.lineSpacing = 0.5
+        XCTAssertGreaterThan(OverlayRenderer.textPixelSize(tall, fontSize: 60, maxWidth: 1000).height, plainSize.height + 20)
+    }
+
+    func testATitleSavedBeforeLetteringSettingsStillOpens() throws {
+        let old = Data(#"{"text":"जुने","color":{"red":1,"green":1,"blue":1,"alpha":1},"isBold":true,"hasBackground":false,"hasShadow":true}"#.utf8)
+        let style = try JSONDecoder().decode(TextStyle.self, from: old)
+        XCTAssertEqual(style, TextStyle(text: "जुने"))
+
+        var fancy = TextStyle(text: "x")
+        fancy.face = .serif; fancy.isItalic = true; fancy.alignment = .trailing
+        fancy.outline = 0.5; fancy.letterSpacing = 0.1; fancy.lineSpacing = 0.2
+        let again = try JSONDecoder().decode(TextStyle.self, from: JSONEncoder().encode(fancy))
+        XCTAssertEqual(again, fancy)
+
+        // Values from a newer or damaged file are brought into range.
+        let odd = Data(#"{"text":"x","face":"comic","alignment":"justified","outline":9,"letterSpacing":-3}"#.utf8)
+        let cleaned = try JSONDecoder().decode(TextStyle.self, from: odd)
+        XCTAssertEqual(cleaned.face, .standard)
+        XCTAssertEqual(cleaned.alignment, .center)
+        XCTAssertEqual(cleaned.outline, 1)
+        XCTAssertEqual(cleaned.letterSpacing, TextStyle.letterSpacingRange.lowerBound)
+    }
+
     func testConjunctIsShapedNotSpelledOut() {
         // "क्ष" is three characters that join into one letter. If shaping were
         // skipped it would be as wide as the letters drawn apart.
@@ -649,6 +694,31 @@ final class OverlayExportTests: XCTestCase {
         XCTAssertTrue(shot.isBlue(30, 30))
         XCTAssertTrue(shot.isBlue(1250, 690))
         XCTAssertTrue(shot.isBlue(640, 60))
+    }
+
+    func testAnOutlinedTitleKeepsItsOutlineInTheExport() async throws {
+        func darkPixels(outline: Double) async throws -> Int {
+            var project = try await makeBlueProject(named: "Outline \(outline)")
+            var style = TextStyle(text: "NIRVAISH")
+            style.hasShadow = false
+            style.outline = outline
+            try TimelineEditor.addOverlay(.text(style), at: .zero, size: 0.2, in: &project.timeline)
+            let url = try await export(project)
+            if outline > 0 { SampleExports.keep(url, as: "12-outlined-title-720p") }
+            let shot = try await frame(of: url, atSeconds: 1.0)
+            var dark = 0
+            for y in stride(from: 260, to: 460, by: 2) {
+                for x in stride(from: 200, to: 1080, by: 2) {
+                    let pixel = shot.pixel(x, y)
+                    if pixel.red < 70 && pixel.green < 70 && pixel.blue < 70 { dark += 1 }
+                }
+            }
+            return dark
+        }
+        let without = try await darkPixels(outline: 0)
+        let with = try await darkPixels(outline: 1)
+        XCTAssertLessThan(without, 20, "white letters on blue should have nothing dark")
+        XCTAssertGreaterThan(with, 150, "the outline should be drawn in the exported video")
     }
 
     // MARK: Audio
