@@ -4,6 +4,11 @@
 
 Written in five phases on 21 December 2026. Nothing has been published.
 
+### Editor follows the phone's light or dark setting (23 December 2026)
+- The editor was always dark, whatever the phone or the app's Appearance setting said, so it turned black after the light first screens. Its backgrounds, panels, tool rows, timeline, icons and labels now have a light and a dark colour and follow the same setting as the project list.
+- The area behind the video stays black, and clips keep their own colours with white labels.
+- In dark mode the editor keeps the midnight-blue colours it had before.
+
 ### Pan & Zoom (23 December 2026)
 - A Pan/Zoom tool for the selected clip on the main video row, with a Start and an End position. Each shows the whole picture with a rectangle round the part on screen there; tapping one moves the playhead to the clip's first or last frame.
 - Pinching and dragging on the preview frame the clip itself, about the point under the fingers, and stop at the picture's edge so no gap opens.

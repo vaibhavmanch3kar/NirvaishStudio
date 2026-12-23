@@ -15,6 +15,24 @@ Row lock, mute and hide, and the glass look.
 | Layout tests | iPhone 17 Pro Max | 2 of 2 passed |
 | Release archive for a real iPhone, unsigned | generic iOS device | Archive succeeded |
 
+## Light and dark editor (23 December 2026, run 51323484528)
+
+The simulators run in light mode, so every editor screenshot of this run shows the light editor. The dark editor was not looked at in this run.
+
+| Check | First attempt | Attempt 5 (same commit) |
+|---|---|---|
+| Unit tests | 276 of 276 | 276 of 276 |
+| UI tests, iPhone Air | 23 of 23 | 23 of 23 |
+| Pan & Zoom UI tests, recorded | 3 of 3 | 3 of 3 |
+| Layout tests, iPhone SE (3rd generation) | 3 of 3 | 3 of 3 |
+| Layout tests, iPhone 17 Pro Max | 2 of 3 | 3 of 3 |
+| Unsigned Release archive | succeeded | succeeded |
+
+- The one failure: `LayoutTests.testPanZoomPanelInPortraitAndLandscape` on the large iPhone, in landscape. The test tapped "More" and the extra controls did not open (the button still read "Show the extra controls"). The same commit passed when run again. The cause was not found; it is listed in KNOWN_ISSUES as an unexplained intermittent failure, and the test was not changed.
+- Attempts 2 to 4 were runs to which GitHub assigned no Mac; no step ran in them.
+- Accessibility check: 143 remarks, up from 104 in the dark editor. Most are text contrast on grey secondary labels over light panels.
+- Not covered: a real iPhone, the dark editor after this change, outdoor readability.
+
 ## Pan & Zoom (23 December 2026, run 51257331903)
 
 | Step | Device | Result |

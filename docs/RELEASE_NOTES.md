@@ -12,7 +12,7 @@
 - **Three more shapes.** 3:4, 4:3 and 21:9 beside 16:9, 9:16, 1:1 and 4:5.
 - **A workspace for the phone on its side.** Controls in a strip at the left, the video beside a panel of tools, the timeline across the full width. The tools can be hidden and the preview can take the whole screen.
 - **All ten tools on screen in portrait** on every iPhone size, in one row or two.
-- **New colours.** Teal on midnight blue.
+- **New colours.** Teal on midnight blue in dark mode; the editor follows the phone's light or dark setting like the first screens.
 - **Title lettering.** Four typefaces, slanted letters, left/centre/right, an outline, and spacing between letters and lines.
 
 ## Fixed
