@@ -57,7 +57,9 @@ Count of the 94 features below (the three platform rows aside): 32 Tested, 7 Imp
 |---|---|---|
 | Chroma key (green screen) | Tested | Hue and strength only; no spill or edge controls. Tested on flat green, never on real footage. |
 | Blending modes | Planned | Core Image has them; free to build. |
-| Keyframe animation | In Development | Titles and photos: place, size, angle, opacity (tested). Clips, colour and volume have no keyframes. |
+| Pan & Zoom (Ken Burns) | Tested | Start and End positions, pinch and drag on the preview, link, four paces, a section of the clip, extra positions, nine ready-made moves, copy and paste, split keeps the picture in place. Measured in exported files and operated on screen in the simulator. Not on a real iPhone; 4K not encoded. |
+| Photo as a clip | Tested | A photo on the main video row, 4 seconds by default. The picker itself was never operated. |
+| Keyframe animation | In Development | Titles and photos: place, size, angle, opacity (tested). Clips: framing only, through Pan & Zoom. Colour and volume have no keyframes. |
 | Motion tracking | Planned | Apple's Vision framework can track an object on the phone; free, substantial work. |
 | Colour correction and adjustment | Tested | Seven adjustments, drawn and exported in tests. |
 | Colour grading | In Development | The seven adjustments only. No wheels, curves or scopes. |

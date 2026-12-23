@@ -137,7 +137,8 @@ iPhone model: ________  iOS version: ________  Build number (TestFlight shows it
 - [ ] Speed points: "Slow in the middle" on a clip with speech. Smooth?
 - [ ] Play a 20-second clip with speech backwards. Time taken: ______ s. Picture smooth, sound backwards, in step?
 - [ ] Leave the editor while a backwards copy is being made, come back: nothing broken.
-- [ ] Fill, zoom, turn, mirror; each filter; each colour slider; slow move.
+- [ ] Fill, zoom, turn, mirror; each filter; each colour slider.
+- [ ] Pan/Zoom: pinch and drag the picture, unlink, set the End, Apply; play it; split the clip and change one half.
 - [ ] A transition between two clips: tap the + on the join, pick one, change its length; it plays in the preview and in the export.
 - [ ] The time ruler follows the zoom; sound clips show loudness bars.
 - [ ] Dragging the end of a title or sound clip near the playhead or a join: it catches, with a line and a tap.

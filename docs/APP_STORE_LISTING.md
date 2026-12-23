@@ -20,7 +20,7 @@ EDIT
 - Trim, split, reorder, duplicate and delete clips
 - Change speed from quarter speed to four times
 - Fit or fill the frame, zoom, turn and mirror
-- Slow move across a clip
+- Pan & Zoom on videos and photos
 - Undo and redo every step
 
 LOOK

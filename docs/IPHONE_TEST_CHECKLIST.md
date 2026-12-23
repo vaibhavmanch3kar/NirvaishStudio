@@ -18,7 +18,7 @@ iPhone model: ________  iOS version: ________  Date: ________
 - [ ] Pinch to zoom the timeline in and out.
 - [ ] Drag each yellow clip edge to trim. Easy to grab? Accurate?
 - [ ] Split, delete, duplicate, move earlier and later. Undo and redo each.
-- [ ] Adjust: speed, fill, zoom, turn, mirror, filter, each colour slider, slow move, transition.
+- [ ] Adjust: speed, fill, zoom, turn, mirror, filter, each colour slider, transition. Pan/Zoom: pinch, drag, unlink, End, Apply, split.
 - [ ] Add a title in Marathi with joined letters and matras. It looks the same in the export as in the preview.
 - [ ] Drag, pinch and rotate the title on the preview with two fingers.
 - [ ] Keyframes: set two, play, the title glides.

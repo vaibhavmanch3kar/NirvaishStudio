@@ -15,7 +15,26 @@ Row lock, mute and hide, and the glass look.
 | Layout tests | iPhone 17 Pro Max | 2 of 2 passed |
 | Release archive for a real iPhone, unsigned | generic iOS device | Archive succeeded |
 
-The run before it (51120192238, row controls only) passed 215 of 215 unit tests and failed one of 22 UI tests: the new row test scrubbed to "about 1.2 s" and expected a picture that starts at 1.0 s. Drags land about a quarter of a second short (this run aimed at 2 s and stopped at 1.75 s), so the test now aims at the middle of the time both layers share and reports the playhead if it fails. No check was removed.
+## Pan & Zoom (23 December 2026, run 51257331903)
+
+| Step | Device | Result |
+|---|---|---|
+| Unit, export, edge-case and speed tests | iPhone Air | 276 of 276 passed |
+| UI tests | iPhone Air | 23 of 23 passed |
+| Pan & Zoom UI tests, screen recorded | iPhone Air | 3 of 3 passed |
+| Layout tests | iPhone SE (3rd generation) | 3 of 3 passed |
+| Layout tests | iPhone 17 Pro Max | 3 of 3 passed |
+| Release archive, unsigned | generic iOS device | Archive succeeded |
+
+The run before it (51247736384) passed the same unit tests and failed one layout test on all three sizes: in landscape the panel swapped to a scrolling copy when More was tapped and the copy opened closed. The panel now always scrolls while Pan & Zoom is open. No check was changed.
+
+What the export tests measure: a patterned source with a white box is exported and the box is found again in the frames, so zoom and position are read from the finished video (zoom in, zoom out, linked, pan, split segment at 1080p; pace, a section of the clip, extra positions, a changed speed and a photo at 720p; no edge showing in 9:16, 1:1, 4:5, 4:3 and portrait media in 16:9; Fit mode bars).
+
+Not covered: 4K was compared as placement arithmetic against 720p and 1080p, never encoded. Reversed clips with Pan & Zoom are covered in the rules, not in an exported file. Pan & Zoom together with a transition, a filter or mirroring was not exported together in one test. Reduce Motion and haptics were not observed. Working out one frame's placement took 1.3 microseconds in the simulator; nothing was measured on a real iPhone. The audit lists 30 contrast remarks on the Pan & Zoom screen, 104 in all.
+
+## Earlier runs
+
+The run before that (51120192238, row controls only) passed 215 of 215 unit tests and failed one of 22 UI tests: the new row test scrubbed to "about 1.2 s" and expected a picture that starts at 1.0 s. Drags land about a quarter of a second short (this run aimed at 2 s and stopped at 1.75 s), so the test now aims at the middle of the time both layers share and reports the playhead if it fails. No check was removed.
 
 **Accessibility audit got worse with the glass look: 120 remarks, up from 95 in the run before it.** "Contrast failed" went from 34 to 69, mostly small grey text on frosted sheets, cards and panels. In response the sheets went back to a solid background and the panels and cards were given more of their own colour over the blur. That change was measured in run 51160263205 (commit 1c2289b): 218 of 218 unit tests, 22 of 22 UI tests, layout tests 2 of 2 on the small and the large iPhone, archive made. The audit came down to 110 remarks ("Contrast failed" occurrences: 86 before the glass look, 164 with it, 130 after the change). Still failing where they passed before: the tool row labels in the editor, the timecode, the picture clip's name, the date line on project cards and three lines in Settings.
 
