@@ -45,7 +45,7 @@ extension Theme {
 /// The backdrop behind the editor and the project list: a deep gradient with
 /// two soft glows. It is drawn once and never animates.
 struct StudioBackdrop: View {
-    /// The editor is always dark; the project list follows the phone.
+    /// Forces the dark backdrop whatever the phone is set to.
     var alwaysDark = false
 
     @Environment(\.colorScheme) private var colorScheme
@@ -132,7 +132,7 @@ extension View {
                 .modifier(GlassPanel(shape: Rectangle(), tint: tint, edge: false))
                 .overlay(alignment: .top) {
                     // A single light line along the top edge.
-                    Color.white.opacity(0.10).frame(height: 1)
+                    Theme.ink.opacity(0.10).frame(height: 1)
                 }
                 .ignoresSafeArea(edges: edges)
                 .allowsHitTesting(false)

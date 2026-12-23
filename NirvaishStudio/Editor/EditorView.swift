@@ -116,13 +116,11 @@ struct EditorView: View {
                 }
             }
         }
-        .background(StudioBackdrop(alwaysDark: true))
-        .environment(\.colorScheme, .dark)
+        .background(StudioBackdrop())
         .navigationTitle(model.project.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
         // On its side the phone has no height to spare for a title bar: the
         // workspace has its own Back and Export.
         .toolbar(usesWorkspace ? .hidden : .visible, for: .navigationBar)
@@ -286,7 +284,7 @@ struct EditorView: View {
         }
         .frame(width: 52)
         .frame(maxHeight: .infinity)
-        .tint(.white)
+        .tint(Theme.ink)
         .glassBand(tint: 0.6, reaching: .all)
     }
 
@@ -329,7 +327,7 @@ struct EditorView: View {
             .padding(.leading, 12)
             .padding(.trailing, 8)
             .frame(minHeight: 44)
-            .tint(.white)
+            .tint(Theme.ink)
             if model.panZoom != nil {
                 // Always the same view, so opening More does not swap the
                 // panel for a scrolling copy that has forgotten it is open.
@@ -445,7 +443,7 @@ struct EditorView: View {
         }
         .padding(.horizontal, 16)
         .frame(minHeight: 48)
-        .tint(.white)
+        .tint(Theme.ink)
     }
 
     private var timecode: some View {
@@ -734,7 +732,7 @@ struct EditorView: View {
         } label: {
             ToolLabel(title: "Sound", systemImage: "waveform")
         }
-        .tint(.white)
+        .tint(Theme.ink)
         .disabled(busy || model.isImporting || !(model.selectedClipHasSound || model.canMakeCaptions))
         .accessibilityIdentifier("editor.tool.sound")
     }
@@ -1096,7 +1094,7 @@ private struct ToolButton: View {
         }
         .buttonStyle(PressableStyle())
         .disabled(disabled)
-        .tint(.white)
+        .tint(Theme.ink)
         .accessibilityIdentifier(identifier)
     }
 }

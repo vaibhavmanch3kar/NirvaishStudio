@@ -24,11 +24,11 @@ struct TimelineRulerView: View {
                 var line = Path()
                 line.move(to: CGPoint(x: x, y: size.height))
                 line.addLine(to: CGPoint(x: x, y: size.height - (labelled ? 7 : 4)))
-                context.stroke(line, with: .color(.white.opacity(labelled ? 0.7 : 0.35)), lineWidth: 1)
+                context.stroke(line, with: .color(Theme.ink.opacity(labelled ? 0.7 : 0.35)), lineWidth: 1)
                 if let label = mark.label {
                     let text = Text(verbatim: label)
                         .font(.system(size: 9, weight: .medium).monospacedDigit())
-                        .foregroundColor(Color.white.opacity(0.78))
+                        .foregroundColor(Theme.ink.opacity(0.78))
                     context.draw(text, at: CGPoint(x: x + 3, y: 0), anchor: .topLeading)
                 }
             }
@@ -325,7 +325,7 @@ struct RowHeader: View {
             ZStack(alignment: .bottomTrailing) {
                 Image(systemName: symbol)
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(state.isDefault ? Color.white.opacity(0.6) : Theme.accent)
+                    .foregroundStyle(state.isDefault ? Theme.ink.opacity(0.6) : Theme.accent)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // More than one thing switched on: a dot says the picture is not the whole story.
                 if [state.isLocked, state.isHidden, state.isMuted].filter({ $0 }).count > 1 {

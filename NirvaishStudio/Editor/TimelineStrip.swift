@@ -215,7 +215,7 @@ struct TimelineStrip: View {
             .overlay {
                 // The playhead.
                 RoundedRectangle(cornerRadius: 1)
-                    .fill(Color.white)
+                    .fill(Theme.ink)
                     .frame(width: 2)
                     .padding(.vertical, 4)
                     .shadow(radius: 2)
@@ -282,7 +282,7 @@ struct TimelineStrip: View {
         let rowHeight = height ?? laneHeight
         return ZStack(alignment: .leading) {
             // A locked row is faintly lit along its whole length.
-            (state.isLocked ? Color.white.opacity(0.06) : Color.clear)
+            (state.isLocked ? Theme.ink.opacity(0.06) : Color.clear)
                 .frame(width: width, height: rowHeight)
             content()
         }
@@ -354,7 +354,7 @@ private struct LaneItemCell: View {
         }
         .overlay {
             RoundedRectangle(cornerRadius: 5)
-                .strokeBorder(isSelected ? Color.white : Color.black.opacity(0.4), lineWidth: isSelected ? 2 : 1)
+                .strokeBorder(isSelected ? Theme.ink : Color.black.opacity(0.4), lineWidth: isSelected ? 2 : 1)
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)

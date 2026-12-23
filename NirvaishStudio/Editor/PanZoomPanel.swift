@@ -47,7 +47,7 @@ struct PanZoomPanel: View {
                 Text("Cancel").lineLimit(1).fixedSize().frame(minHeight: 32)
             }
             .buttonStyle(.bordered)
-            .tint(.white)
+            .tint(Theme.ink)
             .accessibilityIdentifier("panZoom.cancel")
 
             Menu {
@@ -66,7 +66,7 @@ struct PanZoomPanel: View {
                 }
             }
             .buttonStyle(.bordered)
-            .tint(.white)
+            .tint(Theme.ink)
             .accessibilityLabel("Reset")
             .accessibilityIdentifier("panZoom.reset")
 
@@ -113,10 +113,10 @@ struct PanZoomPanel: View {
                 } label: {
                     Image(systemName: "equal")
                         .font(.body.weight(.bold))
-                        .foregroundStyle(linked ? Color.black : Color.white)
+                        .foregroundStyle(linked ? Color.white : Theme.ink)
                         .frame(width: 44, height: 44)
                         .background(
-                            linked ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Color.white.opacity(0.14)),
+                            linked ? AnyShapeStyle(Theme.accentStrong) : AnyShapeStyle(Theme.ink.opacity(0.14)),
                             in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                         )
                         .contentShape(Rectangle())
@@ -147,7 +147,7 @@ struct PanZoomPanel: View {
                 }
             }
             .buttonStyle(PressableStyle())
-            .tint(.white)
+            .tint(Theme.ink)
             .accessibilityLabel(showMore ? "Hide the extra controls" : "Show the extra controls")
             .accessibilityIdentifier("panZoom.more")
         }
@@ -244,7 +244,7 @@ struct PanZoomPanel: View {
         }
         .font(.footnote)
         .buttonStyle(.bordered)
-        .tint(.white)
+        .tint(Theme.ink)
         .frame(minHeight: 44)
     }
 
@@ -280,7 +280,7 @@ struct PanZoomPanel: View {
         }
         .font(.footnote)
         .buttonStyle(.bordered)
-        .tint(.white)
+        .tint(Theme.ink)
         .frame(minHeight: 44)
 
         sliderRow(
@@ -324,7 +324,7 @@ struct PanZoomPanel: View {
                         Text(verbatim: "\(index + 1) · \(String(format: "%.1fs", keyframe.position * clip.duration.seconds))")
                             .font(.footnote.monospacedDigit())
                     }
-                    .tint(session.target == .keyframe(index) ? Theme.accent : .white)
+                    .tint(session.target == .keyframe(index) ? Theme.accent : Theme.ink)
                     .accessibilityLabel("Position \(index + 1)")
                     .accessibilityAddTraits(session.target == .keyframe(index) ? .isSelected : [])
                     .accessibilityIdentifier("panZoom.keyframe.\(index)")
@@ -332,7 +332,7 @@ struct PanZoomPanel: View {
             }
             .font(.footnote)
             .buttonStyle(.bordered)
-            .tint(.white)
+            .tint(Theme.ink)
         }
         .frame(minHeight: 44)
 
@@ -364,7 +364,7 @@ struct PanZoomPanel: View {
             }
             .font(.footnote)
             .buttonStyle(.bordered)
-            .tint(.white)
+            .tint(Theme.ink)
             .frame(minHeight: 44)
         }
     }
@@ -405,11 +405,11 @@ private struct PanZoomThumbnail: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(isSelected ? Theme.accent : Color.white.opacity(0.25), lineWidth: isSelected ? 2.5 : 1)
+                        .strokeBorder(isSelected ? Theme.accent : Theme.ink.opacity(0.25), lineWidth: isSelected ? 2.5 : 1)
                 }
                 Text(verbatim: "\(title) \(box.percent)%")
                     .font(.caption2.monospacedDigit().weight(isSelected ? .semibold : .regular))
-                    .foregroundStyle(isSelected ? Theme.accent : Color.white)
+                    .foregroundStyle(isSelected ? Theme.accent : Theme.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
