@@ -158,6 +158,8 @@ extension Clip {
     /// while it does, so it is offered for parts of a video up to this long.
     static let longestReverse = MediaTime(seconds: 600)
     static let defaultFreeze = MediaTime(seconds: 2)
+    /// How long a photo added to the main row plays to begin with.
+    static let defaultPhoto = MediaTime(seconds: 4)
 
     var isReversed: Bool { reversedFrom != nil }
 

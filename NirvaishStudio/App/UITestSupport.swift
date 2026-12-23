@@ -57,7 +57,13 @@ enum UITestSupport {
         ]
         for (name, colour) in colours {
             let url = scratch.appendingPathComponent("\(name).mov")
-            try await writeVideo(to: url, width: 640, height: 360, seconds: 3, colour: colour)
+            if name == "Blue clip", arguments.contains("-uiTestPattern") {
+                // Only when asked for: a picture with something to see, so
+                // that zooming and moving it shows.
+                try await StillMovieWriter.write(image: patternImage(width: 640, height: 360), to: url, seconds: 3)
+            } else {
+                try await writeVideo(to: url, width: 640, height: 360, seconds: 3, colour: colour)
+            }
             let media = try await MediaImporter.importVideo(at: url, originalName: name, into: mediaDirectory)
             project.media.append(media)
             try TimelineEditor.append(TimelineEditor.makeClip(for: media), to: &project.timeline)
@@ -104,6 +110,38 @@ enum UITestSupport {
 
     private struct SeedError: Error {
         let message: String
+    }
+
+    /// Coloured corners, a grid and a white box in the middle.
+    private static func patternImage(width: Int, height: Int) throws -> CGImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let size = CGSize(width: width, height: height)
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor(red: 0.08, green: 0.20, blue: 0.55, alpha: 1).setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            UIColor(red: 0.30, green: 0.45, blue: 0.80, alpha: 1).setFill()
+            for step in 1..<8 {
+                context.fill(CGRect(x: size.width * CGFloat(step) / 8 - 1, y: 0, width: 2, height: size.height))
+                context.fill(CGRect(x: 0, y: size.height * CGFloat(step) / 8 - 1, width: size.width, height: 2))
+            }
+            let corner = CGSize(width: size.width * 0.12, height: size.height * 0.12)
+            let corners: [(UIColor, CGPoint)] = [
+                (.systemRed, CGPoint(x: 0, y: 0)),
+                (.systemGreen, CGPoint(x: size.width - corner.width, y: 0)),
+                (.systemYellow, CGPoint(x: 0, y: size.height - corner.height)),
+                (.systemPurple, CGPoint(x: size.width - corner.width, y: size.height - corner.height)),
+            ]
+            for (colour, origin) in corners {
+                colour.setFill()
+                context.fill(CGRect(origin: origin, size: corner))
+            }
+            UIColor.white.setFill()
+            context.fill(CGRect(x: size.width * 0.4, y: size.height * 0.4, width: size.width * 0.2, height: size.height * 0.2))
+        }
+        guard let pattern = image.cgImage else { throw SeedError(message: "no pattern picture") }
+        return pattern
     }
 
     private static func writeVideo(to url: URL, width: Int, height: Int, seconds: Double, colour: UIColor) async throws {

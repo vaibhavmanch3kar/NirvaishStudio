@@ -110,7 +110,8 @@ class StudioUITestCase: XCTestCase {
         "editor.tool.add", "editor.tool.text", "editor.tool.voice", "editor.tool.split", "editor.tool.delete",
     ]
     static let selectionTools = [
-        "editor.tool.adjust", "editor.tool.sound", "editor.tool.duplicate", "editor.tool.moveEarlier", "editor.tool.moveLater",
+        "editor.tool.adjust", "editor.tool.panZoom", "editor.tool.sound", "editor.tool.duplicate",
+        "editor.tool.moveEarlier", "editor.tool.moveLater",
     ]
 
     /// Fails for every tool that is not wholly on the screen as it stands,
@@ -145,6 +146,49 @@ class StudioUITestCase: XCTestCase {
         XCTAssertTrue(condition(), what, file: file, line: line)
     }
 
+    /// Selects the first clip and opens Pan & Zoom for it.
+    func openPanZoom(clip index: Int = 0, file: StaticString = #filePath, line: UInt = #line) {
+        // Tapping a clip that is already selected would let go of it.
+        let clip = all("editor.clip").element(boundBy: index)
+        if !clip.isSelected { clip.tap() }
+        require("editor.clip.mute", file: file, line: line)
+        tapTool("editor.tool.panZoom", file: file, line: line)
+        require("panZoom.apply", file: file, line: line)
+    }
+
+    /// The zoom, in percent, that a Pan & Zoom position shows
+    /// ("panZoom.start" or "panZoom.end").
+    func panZoomPercent(_ identifier: String) -> Int {
+        let value = (element(identifier).value as? String) ?? ""
+        return Int(value.filter(\.isNumber)) ?? -1
+    }
+
+    var panZoomIsLinked: Bool {
+        ((element("panZoom.link").value as? String) ?? "").hasPrefix("Linked")
+    }
+
+    /// Brings a control of the Pan & Zoom panel's extra section into reach.
+    @discardableResult
+    func showInPanZoomPanel(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let found = require(identifier, file: file, line: line)
+        let scroller = element("panZoom.more.scroll")
+        for _ in 0..<6 where !found.isHittable {
+            guard scroller.exists else { break }
+            scroller.swipeUp(velocity: .slow)
+            Thread.sleep(forTimeInterval: 0.4)
+        }
+        XCTAssertTrue(found.isHittable, "\(identifier) cannot be reached", file: file, line: line)
+        return found
+    }
+
+    /// Chooses an entry of the menu that `identifier` opens.
+    func chooseFromMenu(_ identifier: String, _ title: String, file: StaticString = #filePath, line: UInt = #line) {
+        element(identifier).tap()
+        let entry = app.buttons[title].firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 10), "\(title) is not in the menu", file: file, line: line)
+        entry.tap()
+    }
+
     /// Drags the timeline so the playhead moves about `seconds` forward.
     /// A slow drag with a hold at the end, so the timeline does not coast.
     func scrubForward(seconds: Double) {
@@ -161,6 +205,52 @@ class StudioUITestCase: XCTestCase {
 
 /// Run on a small, a standard and a large iPhone.
 final class LayoutTests: StudioUITestCase {
+    func testPanZoomPanelInPortraitAndLandscape() {
+        launch(extra: ["-uiTestPattern"])
+        openDemo()
+        openPanZoom()
+        let controls = [
+            "panZoom.cancel", "panZoom.reset", "panZoom.apply", "panZoom.start", "panZoom.end",
+            "panZoom.link", "panZoom.more", "panZoom.zoom", "panZoom.surface",
+        ]
+        func assertControls(_ when: String) {
+            let screen = screenBounds
+            for identifier in controls {
+                let control = require(identifier)
+                XCTAssertTrue(screen.contains(control.frame), "\(identifier) is off the screen \(when): \(control.frame) in \(screen)")
+            }
+            for identifier in ["panZoom.cancel", "panZoom.apply", "panZoom.start", "panZoom.end", "panZoom.link", "panZoom.more"] {
+                let frame = element(identifier).frame
+                XCTAssertGreaterThanOrEqual(frame.height, 43, "\(identifier) is too short to tap \(when)")
+            }
+            XCTAssertTrue(element("editor.timeline").exists, "the timeline should stay in view \(when)")
+            XCTAssertTrue(element("editor.playPause").isHittable, "Play should stay in reach \(when)")
+        }
+        assertControls("in portrait")
+        XCTAssertGreaterThan(element("panZoom.surface").frame.height, 80, "the video should keep room in portrait")
+        snap("07-panzoom-portrait")
+
+        element("panZoom.more").tap()
+        require("panZoom.zoom.slider")
+        XCTAssertTrue(screenBounds.contains(element("panZoom.apply").frame))
+        snap("08-panzoom-portrait-more")
+        element("panZoom.more").tap()
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 1.5)
+        assertControls("in landscape")
+        snap("09-panzoom-landscape")
+        element("panZoom.more").tap()
+        require("panZoom.zoom.slider")
+        snap("10-panzoom-landscape-more")
+
+        element("panZoom.apply").tap()
+        wait("the panel should close") { !self.element("panZoom.apply").exists }
+        require("editor.tool.add")
+        XCUIDevice.shared.orientation = .portrait
+        Thread.sleep(forTimeInterval: 1)
+    }
+
     func testScreensInPortraitAndLandscape() {
         launch()
         XCTAssertTrue(element("home.newProject").waitForExistence(timeout: 30))
@@ -852,6 +942,12 @@ final class AccessibilityAuditTests: StudioUITestCase {
         audit("adjust clip")
         element("clipTools.done").tap()
 
+        tapTool("editor.tool.panZoom")
+        require("panZoom.apply")
+        audit("pan and zoom")
+        element("panZoom.cancel").tap()
+        require("editor.tool.add")
+
         tapTool("editor.tool.text")
         require("overlay.done")
         audit("text")
@@ -867,7 +963,159 @@ final class AccessibilityAuditTests: StudioUITestCase {
         report.lifetime = .keepAlways
         add(report)
         print("A11Y-TOTAL|\(issues.count)")
-        XCTAssertEqual(screensAudited, 8, "every main screen should have been audited")
+        XCTAssertEqual(screensAudited, 9, "every main screen should have been audited")
         XCTAssertFalse(issues.contains { $0.contains("audit did not run") }, "the audit should run on every screen")
+    }
+}
+
+// MARK: Pan & Zoom
+
+/// Uses Pan & Zoom the way a person would: pinching the preview, linking
+/// and unlinking the positions, and editing one segment of a split clip.
+/// The first demo clip is a patterned picture here, so the moves show.
+final class PanZoomUITests: StudioUITestCase {
+    func testPinchLinkUnlinkUndoApplyAndCancel() {
+        launch(extra: ["-uiTestPattern"])
+        openDemo()
+        openPanZoom()
+        XCTAssertEqual(panZoomPercent("panZoom.start"), 100)
+        XCTAssertEqual(panZoomPercent("panZoom.end"), 100)
+        XCTAssertTrue(panZoomIsLinked, "a clip starts with its positions linked")
+        let atStart = timecode()
+        snap("60-panzoom-open")
+
+        // Pinching the preview enlarges the picture itself.
+        let surface = require("panZoom.surface")
+        surface.pinch(withScale: 2, velocity: 2)
+        wait("pinching out should zoom in") { self.panZoomPercent("panZoom.start") > 120 }
+        let linked = panZoomPercent("panZoom.start")
+        XCTAssertEqual(panZoomPercent("panZoom.end"), linked, "linked positions share one framing")
+
+        // Dragging moves it.
+        let from = surface.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
+        let to = surface.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.4))
+        from.press(forDuration: 0.1, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertEqual(panZoomPercent("panZoom.start"), linked, "a drag moves the picture without zooming it")
+        snap("61-panzoom-linked-zoomed-and-moved")
+
+        // Unlinked, the End position is set on its own, at the clip's last frame.
+        element("panZoom.link").tap()
+        wait("the link button should unlink") { !self.panZoomIsLinked }
+        element("panZoom.end").tap()
+        wait("choosing End should move the playhead to the end of the clip") { self.timecode() != atStart }
+        surface.pinch(withScale: 1.6, velocity: 2)
+        wait("pinching should zoom the End position") { self.panZoomPercent("panZoom.end") > linked + 10 }
+        let end = panZoomPercent("panZoom.end")
+        XCTAssertEqual(panZoomPercent("panZoom.start"), linked, "the Start position must not change")
+        snap("62-panzoom-unlinked-end")
+
+        element("panZoom.start").tap()
+        wait("choosing Start should move the playhead back") { self.timecode() == atStart }
+
+        // Undo and Redo work on the changes made in the panel.
+        element("editor.undo").tap()
+        wait("Undo should take back the last pinch") { self.panZoomPercent("panZoom.end") == linked }
+        XCTAssertTrue(element("panZoom.apply").exists, "Undo must not close the panel")
+        element("editor.redo").tap()
+        wait("Redo should bring it back") { self.panZoomPercent("panZoom.end") == end }
+
+        element("panZoom.apply").tap()
+        wait("Apply should close the panel") { !self.element("panZoom.apply").exists }
+        XCTAssertTrue(element("editor.undo").isEnabled, "the whole Pan & Zoom is one step to undo")
+
+        // What was applied is there when the panel is opened again.
+        tapTool("editor.tool.panZoom")
+        require("panZoom.apply")
+        XCTAssertEqual(panZoomPercent("panZoom.start"), linked)
+        XCTAssertEqual(panZoomPercent("panZoom.end"), end)
+        XCTAssertFalse(panZoomIsLinked)
+
+        // Cancel throws away what was done since the panel opened.
+        chooseFromMenu("panZoom.reset", "Reset everything")
+        wait("Reset should put the picture back") { self.panZoomPercent("panZoom.start") == 100 && self.panZoomIsLinked }
+        element("panZoom.cancel").tap()
+        wait("Cancel should close the panel") { !self.element("panZoom.apply").exists }
+        tapTool("editor.tool.panZoom")
+        require("panZoom.apply")
+        XCTAssertEqual(panZoomPercent("panZoom.start"), linked, "Cancel should have kept the applied framing")
+        XCTAssertEqual(panZoomPercent("panZoom.end"), end)
+        element("panZoom.cancel").tap()
+
+        // Undo outside the panel takes the whole Pan & Zoom away.
+        wait("the panel should close") { !self.element("panZoom.apply").exists }
+        element("editor.undo").tap()
+        tapTool("editor.tool.panZoom")
+        require("panZoom.apply")
+        XCTAssertEqual(panZoomPercent("panZoom.start"), 100)
+        XCTAssertTrue(panZoomIsLinked)
+        element("panZoom.cancel").tap()
+    }
+
+    func testAReadyMadeMoveThenSplitAndEditOneSegment() {
+        launch(extra: ["-uiTestPattern"])
+        openDemo()
+        XCTAssertEqual(all("editor.clip").count, 2)
+        openPanZoom()
+
+        element("panZoom.more").tap()
+        require("panZoom.presets")
+        snap("63-panzoom-more")
+        chooseFromMenu("panZoom.presets", "Centre zoom")
+        wait("the ready-made move should set both positions") {
+            self.panZoomPercent("panZoom.start") == 100 && self.panZoomPercent("panZoom.end") == 150
+        }
+        XCTAssertFalse(panZoomIsLinked)
+        snap("64-panzoom-centre-zoom")
+        element("panZoom.apply").tap()
+        wait("Apply should close the panel") { !self.element("panZoom.apply").exists }
+
+        // Cut the moving clip part-way through.
+        scrubForward(seconds: 1.5)
+        tapTool("editor.tool.split")
+        wait("the clip should be cut in two") { self.all("editor.clip").count == 3 }
+
+        // The second segment carries on from where the first leaves off.
+        openPanZoom(clip: 1)
+        let atCut = panZoomPercent("panZoom.start")
+        XCTAssertGreaterThan(atCut, 105, "the second segment should start part-way through the zoom")
+        XCTAssertLessThan(atCut, 145, "the second segment should start part-way through the zoom")
+        XCTAssertEqual(panZoomPercent("panZoom.end"), 150)
+        snap("65-panzoom-second-segment")
+
+        // Changing it leaves the first segment alone.
+        chooseFromMenu("panZoom.reset", "Reset everything")
+        wait("Reset should still the second segment") { self.panZoomPercent("panZoom.start") == 100 && self.panZoomIsLinked }
+        element("panZoom.apply").tap()
+        wait("Apply should close the panel") { !self.element("panZoom.apply").exists }
+
+        openPanZoom(clip: 0)
+        XCTAssertEqual(panZoomPercent("panZoom.start"), 100)
+        XCTAssertEqual(panZoomPercent("panZoom.end"), atCut, "the first segment keeps its part of the move")
+        XCTAssertFalse(panZoomIsLinked)
+        snap("66-panzoom-first-segment-unchanged")
+        element("panZoom.cancel").tap()
+    }
+
+    func testAnExtraPositionAndThePace() {
+        launch(extra: ["-uiTestPattern"])
+        openDemo()
+        openPanZoom()
+        element("panZoom.more").tap()
+        chooseFromMenu("panZoom.presets", "Centre zoom")
+        wait("the ready-made move should be set") { self.panZoomPercent("panZoom.end") == 150 }
+
+        // A position added part-way holds the framing the picture has there.
+        scrubForward(seconds: 1.5)
+        showInPanZoomPanel("panZoom.keyframe.add").tap()
+        let added = require("panZoom.keyframe.0")
+        XCTAssertFalse(app.alerts.firstMatch.exists, "adding a position inside the move should not complain")
+        XCTAssertTrue(added.isSelected, "the new position should be the one on show")
+        snap("67-panzoom-extra-position")
+
+        showInPanZoomPanel("panZoom.keyframe.remove").tap()
+        wait("Remove should take the position away") { !self.element("panZoom.keyframe.0").exists }
+
+        element("panZoom.apply").tap()
+        wait("Apply should close the panel") { !self.element("panZoom.apply").exists }
     }
 }

@@ -86,22 +86,40 @@ struct FrameLayer {
     /// Places the source in the frame, in AVFoundation's top-left coordinates.
     let transform: CGAffineTransform
     let look: ClipLook
-    /// With a slow move: where the picture has got to by the clip's end.
-    var endTransform: CGAffineTransform?
+    /// With Pan & Zoom: the positions the picture passes through, and the
+    /// placement at each of them, in the same order.
+    var path: MotionPath?
+    var stopTransforms: [CGAffineTransform] = []
     /// When the clip plays, for timing the move.
     var start: CMTime = .zero
     var duration: CMTime = .zero
     var chromaKey: ChromaKey?
 
+    /// Gives the layer a move. Zoom and shift enter a placement in a
+    /// straight line, so blending the placements of two positions is the
+    /// same as placing the blend of the positions.
+    mutating func setMove(_ path: MotionPath, placements: [CGAffineTransform]) {
+        guard path.stops.count == placements.count, placements.count > 1 else { return }
+        self.path = path
+        stopTransforms = placements
+    }
+
     /// The placement at `time`, part-way through the move if there is one.
+    /// Progress is counted on the clip's own time, from its start to its
+    /// end, so the move always fits the clip's length.
     func placement(at time: CMTime) -> CGAffineTransform {
-        guard let endTransform, duration > .zero else { return transform }
-        let progress = CGFloat(min(max((time - start).seconds / duration.seconds, 0), 1))
-        func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * progress }
+        guard let path, stopTransforms.count == path.stops.count, stopTransforms.count > 1,
+              duration > .zero else { return transform }
+        let progress = min(max((time - start).seconds / duration.seconds, 0), 1)
+        let place = path.segment(at: progress)
+        let from = stopTransforms[place.from]
+        let to = stopTransforms[place.to]
+        let amount = CGFloat(place.amount)
+        func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * amount }
         return CGAffineTransform(
-            a: mix(transform.a, endTransform.a), b: mix(transform.b, endTransform.b),
-            c: mix(transform.c, endTransform.c), d: mix(transform.d, endTransform.d),
-            tx: mix(transform.tx, endTransform.tx), ty: mix(transform.ty, endTransform.ty)
+            a: mix(from.a, to.a), b: mix(from.b, to.b),
+            c: mix(from.c, to.c), d: mix(from.d, to.d),
+            tx: mix(from.tx, to.tx), ty: mix(from.ty, to.ty)
         )
     }
 }

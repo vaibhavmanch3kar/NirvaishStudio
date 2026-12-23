@@ -242,15 +242,16 @@ enum CompositionBuilder {
                 ),
                 look: clip.look
             )
-            if let motion = clip.motion {
-                var endFraming = clip.framing
-                endFraming.zoom = motion.endZoom
-                endFraming.offsetX = motion.endOffsetX
-                endFraming.offsetY = motion.endOffsetY
-                layer.endTransform = placementTransform(
-                    naturalSize: naturalSize, preferredTransform: preferredTransform,
-                    renderSize: targetSize, framing: endFraming.clamped()
-                )
+            let path = clip.motionPath
+            if path.isMoving {
+                layer.setMove(path, placements: path.stops.map { stop in
+                    var framing = clip.framing
+                    framing.box = stop.box
+                    return placementTransform(
+                        naturalSize: naturalSize, preferredTransform: preferredTransform,
+                        renderSize: targetSize, framing: framing.clamped()
+                    )
+                })
             }
             layer.start = start
             layer.duration = duration

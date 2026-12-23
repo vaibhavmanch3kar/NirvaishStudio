@@ -85,22 +85,6 @@ extension Overlay {
     }
 }
 
-/// A slow push or drift across a clip (often called a Ken Burns move): the
-/// picture glides from the clip's framing to these values by its end.
-struct ClipMotion: Codable, Equatable, Sendable {
-    var endZoom: Double = 1.3
-    var endOffsetX: Double = 0
-    var endOffsetY: Double = 0
-
-    func clamped() -> ClipMotion {
-        ClipMotion(
-            endZoom: min(max(endZoom, ClipFraming.zoomRange.lowerBound), ClipFraming.zoomRange.upperBound),
-            endOffsetX: min(max(endOffsetX, -1), 1),
-            endOffsetY: min(max(endOffsetY, -1), 1)
-        )
-    }
-}
-
 /// Makes one colour of a picture see-through (green screen).
 struct ChromaKey: Codable, Equatable, Sendable {
     /// Hue of the colour to remove, 0 to 1 around the colour wheel.

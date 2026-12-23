@@ -23,16 +23,16 @@ struct ClipFraming: Codable, Equatable, Sendable {
     var quarterTurns: Int = 0
     var isMirrored: Bool = false
 
-    static let zoomRange: ClosedRange<Double> = 1...4
-    static let offsetRange: ClosedRange<Double> = -1...1
+    /// Below 1 the picture is smaller than fit or fill made it.
+    static let zoomRange: ClosedRange<Double> = 0.5...8
+    /// Wide enough to bring any edge of the most enlarged picture into view.
+    static let offsetRange: ClosedRange<Double> = -4...4
 
     var isDefault: Bool { self == ClipFraming() }
 
     func clamped() -> ClipFraming {
         var copy = self
-        copy.zoom = min(max(zoom, Self.zoomRange.lowerBound), Self.zoomRange.upperBound)
-        copy.offsetX = min(max(offsetX, -1), 1)
-        copy.offsetY = min(max(offsetY, -1), 1)
+        copy.box = box.clamped()
         copy.quarterTurns = ((quarterTurns % 4) + 4) % 4
         return copy
     }

@@ -4,6 +4,16 @@
 
 Written in five phases on 21 December 2026. Nothing has been published.
 
+### Pan & Zoom (23 December 2026)
+- A Pan/Zoom tool for the selected clip on the main video row, with a Start and an End position. Each shows the whole picture with a rectangle round the part on screen there; tapping one moves the playhead to the clip's first or last frame.
+- Pinching and dragging on the preview frame the clip itself, about the point under the fingers, and stop at the picture's edge so no gap opens.
+- A link button: linked, the clip holds one framing; unlinked, the picture moves from Start to End over the clip's own length, however long, trimmed or fast the clip is.
+- Under More: the zoom as a slider, nine ready-made moves, four paces (steady, slow start, slow finish, both), the part of the clip the move takes, swap, reverse, copy and paste, and extra positions between Start and End.
+- Apply, Cancel, and Reset for Start, End or everything. Undo and Redo step through the changes while the panel is open; Apply is one step afterwards.
+- A split keeps the picture exactly where it was on both sides of the cut, and each segment then has its own settings. Holding a frame takes the framing of its moment.
+- A photo can be added as a clip on the main video row (Add, "Photo as a clip"), four seconds long to begin with, and panned and zoomed like any clip.
+- The old "Slow move" switch in Adjust is replaced by this tool. Projects saved with it open unchanged (project format 7).
+
 ### Glass look (23 December 2026)
 - A gradient backdrop, translucent timeline, tool rows and landscape panels, cards on the project list, gradient Export and New project buttons, a glow on the selected clip.
 - Buttons give under the finger; the landscape tool panel slides.

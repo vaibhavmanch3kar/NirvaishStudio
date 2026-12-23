@@ -147,8 +147,37 @@ jobs:
             -derivedDataPath build/DerivedData \
             -parallel-testing-enabled NO \
             -only-testing:NirvaishStudioUITests \
+            -skip-testing:NirvaishStudioUITests/PanZoomUITests \
             -resultBundlePath test-artifacts/ui-standard.xcresult \
             | tee test-artifacts/logs/ui-standard.log
+
+      - name: Pan & Zoom tests on the standard iPhone, recorded as a video
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          SIM="${{ steps.sim.outputs.standard }}"
+          mkdir -p test-artifacts/demo
+          # The recording is of the simulator's screen while the tests use
+          # the app. If it cannot be made the tests still run and count.
+          xcrun simctl boot "$SIM" 2>/dev/null || true
+          xcrun simctl bootstatus "$SIM" -b || true
+          xcrun simctl io "$SIM" recordVideo --codec h264 --force test-artifacts/demo/pan-zoom-on-screen.mp4 &
+          RECORDER=$!
+          sleep 3
+          STATUS=0
+          xcodebuild test-without-building \
+            -project NirvaishStudio.xcodeproj \
+            -scheme NirvaishStudio \
+            -destination "platform=iOS Simulator,id=$SIM" \
+            -derivedDataPath build/DerivedData \
+            -parallel-testing-enabled NO \
+            -only-testing:NirvaishStudioUITests/PanZoomUITests \
+            -resultBundlePath test-artifacts/ui-panzoom.xcresult \
+            | tee test-artifacts/logs/ui-panzoom.log || STATUS=$?
+          kill -INT "$RECORDER" 2>/dev/null || true
+          wait "$RECORDER" 2>/dev/null || true
+          ls -l test-artifacts/demo || true
+          exit $STATUS
 
       - name: Layout tests on the small iPhone (${{ steps.sim.outputs.small_name }})
         if: (success() || failure()) && steps.sim.outputs.small != ''
@@ -224,7 +253,7 @@ jobs:
               if clean != name:
                   os.rename(os.path.join(out, name), os.path.join(out, clean))
           PY
-          for kind in standard small large; do
+          for kind in standard panzoom small large; do
             bundle="test-artifacts/ui-$kind.xcresult"
             [ -d "$bundle" ] || continue
             out="test-artifacts/screenshots/$kind"
@@ -235,13 +264,15 @@ jobs:
           {
             echo "Devices: standard=${{ steps.sim.outputs.standard_name }}, small=${{ steps.sim.outputs.small_name }}, large=${{ steps.sim.outputs.large_name }}"
             xcodebuild -version | tr '\n' ' '; echo
-            for log in unit ui-standard ui-small ui-large; do
+            for log in unit ui-standard ui-panzoom ui-small ui-large; do
               [ -f "test-artifacts/logs/$log.log" ] || continue
               echo "== $log"
               grep -E "Executed [0-9]+ tests|\*\* TEST|error:|Test Case .* (failed|skipped)" "test-artifacts/logs/$log.log" | sort -u | tail -60
             done
             echo "== speed (simulator on a build machine)"
             grep -h "^PERF|" test-artifacts/logs/unit.log | sort -u || true
+            echo "== recording of the Pan & Zoom tests"
+            ls -l test-artifacts/demo 2>/dev/null || true
             echo "== accessibility audit"
             grep -h "A11Y" test-artifacts/logs/ui-standard.log | sed 's/^.*A11Y/A11Y/' | sort -u || true
             echo "== sample videos, measured outside the app"

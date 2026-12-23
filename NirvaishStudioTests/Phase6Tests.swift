@@ -465,7 +465,7 @@ final class FormatFiveTests: XCTestCase {
 
         let loaded = try JSONDecoder().decode(Project.self, from: JSONEncoder().encode(project))
         XCTAssertEqual(loaded.timeline, project.timeline)
-        XCTAssertEqual(Project.currentFormatVersion, 6)
+        XCTAssertEqual(Project.currentFormatVersion, 7)
     }
 }
 

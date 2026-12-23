@@ -150,7 +150,8 @@ final class SpeedAndTransitionRuleTests: XCTestCase {
         let result = timeline.clips[1]
         XCTAssertEqual(result.sourceStart, .zero)
         XCTAssertEqual(result.volume, 1)
-        XCTAssertEqual(result.framing.zoom, 4)
+        XCTAssertEqual(result.framing.zoom, ClipFraming.zoomRange.upperBound)
+        XCTAssertEqual(ClipFraming.zoomRange.upperBound, 8)
         XCTAssertEqual(result.framing.quarterTurns, 3)
         XCTAssertEqual(result.look.saturation, 0)
         XCTAssertEqual(result.speed, 2)

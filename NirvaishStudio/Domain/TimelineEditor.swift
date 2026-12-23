@@ -56,6 +56,14 @@ enum TimelineEditor {
         Clip(mediaID: media.id, sourceStart: .zero, duration: media.duration)
     }
 
+    /// A photo on the main row: a still of the short video written from it,
+    /// four seconds long to begin with.
+    static func makePhotoClip(for media: MediaItem) -> Clip {
+        var clip = Clip(mediaID: media.id, sourceStart: .zero, duration: Clip.defaultPhoto)
+        clip.isFreezeFrame = true
+        return clip
+    }
+
     static func append(_ clip: Clip, to timeline: inout Timeline) throws {
         try insert(clip, at: timeline.clips.count, in: &timeline)
     }
@@ -144,6 +152,15 @@ enum TimelineEditor {
             second.speedRamp = ramp.resampled(from: fraction, to: 1)
             first.speed = max(used.seconds / first.duration.seconds, 0.01)
             second.speed = max((source - used).seconds / second.duration.seconds, 0.01)
+        }
+        if clip.motion != nil {
+            // Each half keeps its part of the Pan & Zoom move, so the
+            // picture is exactly where it was at every moment.
+            let halves = clip.motionPath.split(at: clip.motionProgress(atTimelineOffset: offset))
+            first.framing.box = halves.first.settings.start
+            first.motion = halves.first.settings.motion
+            second.framing.box = halves.second.settings.start
+            second.motion = halves.second.settings.motion
         }
         timeline.clips[index] = first
         timeline.clips.insert(second, at: index + 1)
@@ -243,6 +260,8 @@ enum TimelineEditor {
         still.speed = 1
         still.speedRamp = nil
         still.transitionIn = nil
+        // The still holds the framing the moving picture had at that moment.
+        still.framing.box = clip.box(atTimelineOffset: offset)
         still.motion = nil
         var position = index + 1
         if offset < minimumClipDuration {
@@ -302,6 +321,15 @@ enum TimelineEditor {
             cleaned = ClipTransition(kind: transition.kind, duration: MediaTime(seconds: seconds))
         }
         timeline.clips[index].transitionIn = cleaned
+    }
+
+    /// Sets a clip's Pan & Zoom: its Start position and, when the picture
+    /// moves, the motion to the End position. Nil keeps the Start position
+    /// throughout.
+    static func setPanZoom(clipID: UUID, start: FrameBox, motion: ClipMotion?, in timeline: inout Timeline) throws {
+        guard let index = timeline.index(ofClip: clipID) else { throw TimelineEditError.clipNotFound }
+        timeline.clips[index].framing.box = start.clamped()
+        timeline.clips[index].motion = motion?.clamped()
     }
 
     /// Applies the editable look of `updated` (speed, framing, colour and

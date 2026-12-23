@@ -8,7 +8,7 @@ A native iPhone video editor: offline, no account, no watermark. Written in Swif
 
 - **Projects:** create (16:9, 9:16, 1:1, 4:5) blank or from twelve creator presets, rename, duplicate, delete, search, sort. Saved automatically after every edit.
 - **Import** videos and photos from Photos or Files, audio from Files. Originals are never changed; the app works on its own copy.
-- **Main video track:** trim, split, duplicate, reorder, delete, volume and mute, speed from 0.25x to 4x, fit or fill framing with zoom, turn and mirror, a slow move across the clip, colour filters and adjustments, green or blue screen, and six transitions between clips.
+- **Main video track:** trim, split, duplicate, reorder, delete, volume and mute, speed from 0.25x to 4x, fit or fill framing with zoom, turn and mirror, Pan & Zoom with a Start and an End position (pinch and drag on the preview), photos as clips, colour filters and adjustments, green or blue screen, and six transitions between clips.
 - **Titles and photos** on top of the video or behind it, in Marathi, Hindi or any other script the iPhone has a font for. Move, resize, rotate, fade, and animate with keyframes.
 - **Sound:** added music with volume and fades, voice-over recording, music that lowers under voice, a clip's sound separated onto its own row, silences cut out, and captions made from speech on the phone itself.
 - **Undo and redo** for every edit.

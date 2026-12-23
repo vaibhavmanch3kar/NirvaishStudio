@@ -63,7 +63,7 @@ struct EditorView: View {
     private var fileTypes: [UTType] {
         switch filePickerKind {
         case .video, .videoOnTop: return [.movie]
-        case .image: return [.image]
+        case .image, .photoClip: return [.image]
         case .audio: return [.audio]
         }
     }
@@ -80,14 +80,21 @@ struct EditorView: View {
                     VStack(spacing: 0) {
                         preview
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        fittedToolRow(identifier: "editor.tools.selection") { selectionTools }
+                        if model.panZoom == nil {
+                            fittedToolRow(identifier: "editor.tools.selection") { selectionTools }
+                        }
                     }
                     .frame(maxWidth: .infinity)
                     VStack(spacing: 0) {
                         transport
                         TimelineStrip(model: model, onJoinTap: { editingJoin = JoinTarget(id: $0) })
-                        inspector
-                        fittedToolRow(identifier: "editor.tools") { mainTools }
+                        if model.panZoom != nil {
+                            ScrollView(.vertical) { PanZoomPanel(model: model, compact: true) }
+                                .glassBand(tint: 0.7, reaching: .bottom)
+                        } else {
+                            inspector
+                            fittedToolRow(identifier: "editor.tools") { mainTools }
+                        }
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -97,8 +104,15 @@ struct EditorView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     transport
                     TimelineStrip(model: model, onJoinTap: { editingJoin = JoinTarget(id: $0) })
-                    inspector
-                    tools
+                    if model.panZoom != nil {
+                        // Pan & Zoom takes the place of the tools while it
+                        // is open; the video and the timeline stay in view.
+                        PanZoomPanel(model: model)
+                            .glassBand(tint: 0.7, reaching: .bottom)
+                    } else {
+                        inspector
+                        tools
+                    }
                 }
             }
         }
@@ -132,7 +146,7 @@ struct EditorView: View {
             isPresented: $showPhotoPicker,
             selection: $pickedItems,
             maxSelectionCount: 10,
-            matching: photoPickerKind == .image ? .images : .videos,
+            matching: photoPickerKind == .image || photoPickerKind == .photoClip ? .images : .videos,
             preferredItemEncoding: .current
         )
         .onChange(of: pickedItems) { _, items in
@@ -180,9 +194,19 @@ struct EditorView: View {
             Text(model.errorMessage ?? "")
         }
         .onAppear { model.activate() }
-        .onDisappear { model.teardown() }
+        .onDisappear {
+            model.applyPanZoom()
+            model.teardown()
+        }
+        .onChange(of: model.selection) { _, selection in
+            // Choosing something else keeps the framing set so far.
+            if let session = model.panZoom, selection != .clip(session.clipID) {
+                model.applyPanZoom()
+            }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
+                model.applyPanZoom()
                 model.finishVoiceOver()
                 model.pause()
                 model.saveNow()
@@ -207,7 +231,7 @@ struct EditorView: View {
                 HStack(spacing: 0) {
                     preview
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    if showPanel && !previewOnly {
+                    if (showPanel || model.panZoom != nil) && !previewOnly {
                         toolPanel
                             .frame(width: 336)
                             .frame(maxHeight: .infinity)
@@ -314,12 +338,17 @@ struct EditorView: View {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
+    @ViewBuilder
     private var panelBody: some View {
-        VStack(spacing: 0) {
-            inspector
-            Spacer(minLength: 0)
-            toolRow { mainTools }
-            toolRow { selectionTools }
+        if model.panZoom != nil {
+            PanZoomPanel(model: model, compact: true)
+        } else {
+            VStack(spacing: 0) {
+                inspector
+                Spacer(minLength: 0)
+                toolRow { mainTools }
+                toolRow { selectionTools }
+            }
         }
     }
 
@@ -330,8 +359,13 @@ struct EditorView: View {
             Color.black
             if hasClips {
                 PlayerLayerView(player: model.player)
-                GeometryReader { geometry in
-                    OverlayCanvas(model: model, size: geometry.size)
+                if model.panZoom != nil {
+                    // Pinching and dragging now frame the clip itself.
+                    PanZoomSurface(model: model)
+                } else {
+                    GeometryReader { geometry in
+                        OverlayCanvas(model: model, size: geometry.size)
+                    }
                 }
                 if let guide = model.project.guide, guide != .none {
                     SafeGuideOverlay(guide: guide)
@@ -580,6 +614,15 @@ struct EditorView: View {
             model.pause()
             editingClip = model.selectedClip
         }
+        ToolButton(
+            title: "Pan/Zoom", systemImage: "arrow.up.left.and.down.right.magnifyingglass",
+            identifier: "editor.tool.panZoom", disabled: !model.canPanZoomSelection || busy || model.isImporting
+        ) {
+            // The panel needs the tools' place, so make sure it is showing.
+            previewOnly = false
+            showPanel = true
+            model.beginPanZoom()
+        }
         soundMenu
         ToolButton(title: "Duplicate", systemImage: "plus.square.on.square", identifier: "editor.tool.duplicate", disabled: model.selection == nil || busy) {
             model.duplicateSelected()
@@ -733,6 +776,20 @@ struct EditorView: View {
         Menu {
             Section("Video") {
                 videoSourceButtons
+            }
+            Section("Photo as a clip") {
+                Button {
+                    pickFromPhotos(.photoClip)
+                } label: {
+                    Label("Photo from Photos", systemImage: "photo.badge.plus")
+                }
+                .accessibilityIdentifier("editor.add.photoClip.photos")
+                Button {
+                    pickFromFiles(.photoClip)
+                } label: {
+                    Label("Photo from Files", systemImage: "folder.badge.plus")
+                }
+                .accessibilityIdentifier("editor.add.photoClip.files")
             }
             // Titles, photos and audio sit on top of the video, so they need
             // a video first.
@@ -1005,10 +1062,12 @@ private struct ToolLabel: View {
             Text(title)
                 .font(.caption2)
                 .lineLimit(1)
+                // Six tools share the narrow landscape panel.
+                .minimumScaleFactor(0.75)
         }
         // The padding keeps neighbouring names apart at large text sizes.
         .padding(.horizontal, 5)
-        .frame(minWidth: 60, maxWidth: .infinity, minHeight: 52)
+        .frame(minWidth: 46, maxWidth: .infinity, minHeight: 52)
         .contentShape(Rectangle())
         // The tool names stop growing at a point; pressing and holding a tool
         // shows its name large for people who use the biggest sizes.

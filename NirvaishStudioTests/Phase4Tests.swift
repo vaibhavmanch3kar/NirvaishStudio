@@ -497,7 +497,10 @@ final class GreenScreenAndAnimationDrawingTests: XCTestCase {
     func testSlowMovePlacesTheClipPartWayThrough() {
         var layer = FrameLayer(trackID: 1, transform: .identity, look: ClipLook())
         XCTAssertEqual(layer.placement(at: CMTime(seconds: 5, preferredTimescale: 600)), .identity)
-        layer.endTransform = CGAffineTransform(a: 2, b: 0, c: 0, d: 2, tx: -100, ty: -50)
+        layer.setMove(
+            MotionPath(start: FrameBox(), motion: ClipMotion(endZoom: 2, endOffsetX: 0, endOffsetY: 0)),
+            placements: [.identity, CGAffineTransform(a: 2, b: 0, c: 0, d: 2, tx: -100, ty: -50)]
+        )
         layer.start = CMTime(seconds: 1, preferredTimescale: 600)
         layer.duration = CMTime(seconds: 2, preferredTimescale: 600)
         let middle = layer.placement(at: CMTime(seconds: 2, preferredTimescale: 600))

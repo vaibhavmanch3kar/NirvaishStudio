@@ -15,11 +15,14 @@ Read `docs/STATUS.md` first. The full brief is `docs/MASTER_PROMPT.md`.
 ## How the code is organised
 
 - `Domain/` holds the model and every editing rule as pure functions on values (`TimelineEditor`), with no UI or AVFoundation. New features start here, with tests.
-- `Rendering/CompositionBuilder.build` turns a project into an AVFoundation composition for both preview and export. `FrameCompositor` draws every frame with Core Image: background, overlays marked behind the video, the clip (green screen, look, placement or slow move), transitions, then overlays on top.
+- `Rendering/CompositionBuilder.build` turns a project into an AVFoundation composition for both preview and export. `FrameCompositor` draws every frame with Core Image: background, overlays marked behind the video, the clip (green screen, look, placement or Pan & Zoom move), transitions, then overlays on top.
 - Clips alternate between two video tracks and two audio tracks so neighbours can overlap in a transition.
 - An overlay without keyframes is placed once; an animated one is rasterised at the largest size it reaches and transformed per frame.
+- Pan & Zoom is plain arithmetic in `Domain/PanZoom.swift` (`MotionPath`, `PictureGeometry`, `PanZoomPreset`), in fractions of the canvas and of the clip's length; it has no UI or AVFoundation in it, so it can be carried to other platforms. A clip's `framing` is the Start position and `motion` holds the End, easing, timing window and extra positions. `FrameLayer.placement(at:)` blends the placements of two stops; that equals placing the blended position because zoom and shift enter a placement in a straight line. Preview and export both go through it.
+- The Pan & Zoom panel (`Editor/PanZoomPanel.swift`) is a session on `EditorViewModel` (`beginPanZoom` to `applyPanZoom` or `cancelPanZoom`) with its own undo and redo stacks; any other edit applies it first.
+- A photo on the main row is a short video written by `Media/StillMovieWriter` and used as a still-frame clip.
 - `EditorViewModel` is the only thing the screens talk to. `apply` is one undo step; `beginInteractiveEdit` / `endInteractiveEdit` wrap a drag or an open sheet into one undo step.
-- Project files are JSON with `formatVersion` (now 4). New fields decode with defaults via `decodeIfPresent`, so older files open.
+- Project files are JSON with `formatVersion` (now 7). New fields decode with defaults via `decodeIfPresent`, so older files open.
 - Editing is done from Windows with no Swift compiler, so desk-check carefully before pushing: each push costs a Mac build.
 
 ## First-build notes (kept for reference; the build now passes)

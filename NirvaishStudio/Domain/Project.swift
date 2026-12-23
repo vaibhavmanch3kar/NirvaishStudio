@@ -152,7 +152,9 @@ struct Clip: Codable, Equatable, Identifiable, Sendable {
     /// How this clip takes over from the one before it. Ignored on the
     /// first clip.
     var transitionIn: ClipTransition?
-    /// A slow glide from the clip's framing to another, over its length.
+    /// Pan & Zoom: the End position and how the picture gets there from
+    /// the clip's framing, which is the Start position. Nil keeps the
+    /// framing throughout.
     var motion: ClipMotion?
     /// Makes one colour of the picture see-through (green screen), so
     /// pictures placed behind the video show through.
@@ -615,7 +617,8 @@ struct Project: Codable, Equatable, Identifiable, Sendable {
     /// 4: adds keyframes, clip motion, green screen and audio roles.
     /// 5: adds speed ramps, still frames, reversed clips and videos on top.
     /// 6: adds locked, muted and hidden rows.
-    static let currentFormatVersion = 6
+    /// 7: adds easing, timing and extra positions to clip motion (Pan & Zoom).
+    static let currentFormatVersion = 7
 
     var formatVersion: Int = Project.currentFormatVersion
     var id: UUID = UUID()

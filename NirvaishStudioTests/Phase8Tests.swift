@@ -230,6 +230,6 @@ final class TimelineRowTests: XCTestCase {
         let old = Data(#"{"tracks":[],"overlays":[],"audioClips":[]}"#.utf8)
         let loaded = try JSONDecoder().decode(Timeline.self, from: old)
         XCTAssertTrue(loaded.rowStates.isEmpty)
-        XCTAssertEqual(Project.currentFormatVersion, 6)
+        XCTAssertEqual(Project.currentFormatVersion, 7)
     }
 }

@@ -12,9 +12,38 @@ enum EditorSelection: Equatable {
     case audio(UUID)
 }
 
+/// Which position the Pan & Zoom panel is showing and changing.
+enum PanZoomTarget: Equatable {
+    case start
+    case end
+    /// One of the extra positions, by its place in the clip's motion.
+    case keyframe(Int)
+}
+
+/// Pan & Zoom being set for one clip.
+struct PanZoomSession: Equatable {
+    var clipID: UUID
+    var target: PanZoomTarget = .start
+}
+
+/// A clip's Pan & Zoom, for copying to another clip.
+struct PanZoomSettings: Equatable {
+    var start: FrameBox
+    var motion: ClipMotion?
+}
+
+enum PanZoomReset {
+    case start
+    case end
+    case all
+}
+
 /// What kind of file an import is bringing in.
 enum ImportKind {
     case video
+    /// A photo placed on the main row as a clip, where it can be panned
+    /// and zoomed like a video.
+    case photoClip
     case image
     case audio
     /// A second video placed on top of the main one.
@@ -42,6 +71,13 @@ final class EditorViewModel {
     private(set) var history = EditHistory()
     /// True while a voice-over is being recorded.
     private(set) var isRecordingVoice = false
+    /// Set while the Pan & Zoom panel is open.
+    private(set) var panZoom: PanZoomSession?
+    /// Pan & Zoom copied from a clip, to paste on another.
+    private(set) var copiedPanZoom: PanZoomSettings?
+    /// The changes made since the Pan & Zoom panel opened, for Undo and Redo.
+    private var panZoomUndo: [Timeline] = []
+    private var panZoomRedo: [Timeline] = []
 
     let player = AVPlayer()
 
@@ -122,6 +158,12 @@ final class EditorViewModel {
     @ObservationIgnored private var pendingSeek: CMTime?
     @ObservationIgnored private var voiceRecorder: VoiceRecorder?
     @ObservationIgnored private var voiceStart = MediaTime.zero
+    /// The framing a pinch or drag on the preview began from.
+    @ObservationIgnored private var panZoomGestureBase: FrameBox?
+    /// True while one pinch, drag or slider movement is under way, and
+    /// whether it has been given its undo step yet.
+    @ObservationIgnored private var panZoomStrokeActive = false
+    @ObservationIgnored private var panZoomStrokeRecorded = false
 
     init(project: Project, store: ProjectStore) {
         var project = project
@@ -138,8 +180,9 @@ final class EditorViewModel {
     // MARK: Derived values
 
     var duration: MediaTime { project.timeline.duration }
-    var canUndo: Bool { history.canUndo }
-    var canRedo: Bool { history.canRedo }
+    /// While Pan & Zoom is open, Undo and Redo step through its changes.
+    var canUndo: Bool { panZoom != nil ? !panZoomUndo.isEmpty : history.canUndo }
+    var canRedo: Bool { panZoom != nil ? !panZoomRedo.isEmpty : history.canRedo }
     var mediaDirectory: URL { store.mediaDirectory(for: project.id) }
     /// The backwards copy being written, if any.
     @ObservationIgnored private var reverseTask: Task<Void, Never>?
@@ -406,6 +449,8 @@ final class EditorViewModel {
     /// the undo stack, the project is saved and the preview is updated.
     @discardableResult
     private func apply(_ edit: (inout Timeline) throws -> Void) -> Bool {
+        // An edit made elsewhere keeps what Pan & Zoom has set so far.
+        applyPanZoom()
         endInteractiveEdit()
         let before = project.timeline
         var working = before
@@ -435,6 +480,9 @@ final class EditorViewModel {
     private func timelineDidChange() {
         if let selection, !exists(selection) {
             self.selection = nil
+        }
+        if let session = panZoom, project.timeline.index(ofClip: session.clipID) == nil {
+            closePanZoom()
         }
         playhead = playhead.clamped(.zero, duration)
         persist()
@@ -625,6 +673,10 @@ final class EditorViewModel {
     }
 
     func undo() {
+        if panZoom != nil {
+            stepPanZoom(from: &panZoomUndo, to: &panZoomRedo)
+            return
+        }
         endInteractiveEdit()
         pause()
         guard let previous = history.undo(current: project.timeline) else { return }
@@ -634,6 +686,10 @@ final class EditorViewModel {
     }
 
     func redo() {
+        if panZoom != nil {
+            stepPanZoom(from: &panZoomRedo, to: &panZoomUndo)
+            return
+        }
         endInteractiveEdit()
         pause()
         guard let next = history.redo(current: project.timeline) else { return }
@@ -654,6 +710,9 @@ final class EditorViewModel {
     /// Applies `edit` to the timeline as it was when the drag began, so the
     /// caller passes the total movement so far, not the latest step.
     private func updateInteractiveEdit(refreshPreview: Bool, _ edit: (inout Timeline, Timeline) throws -> Void) {
+        // Pan & Zoom keeps its own running changes; a drag elsewhere would
+        // start again from the snapshot and lose them.
+        guard panZoom == nil else { return }
         guard let snapshot = interactiveSnapshot else { return }
         var working = snapshot
         do {
@@ -671,6 +730,8 @@ final class EditorViewModel {
 
     func endInteractiveEdit() {
         snapGuide = nil
+        // Pan & Zoom holds the snapshot until Apply or Cancel.
+        guard panZoom == nil else { return }
         guard let snapshot = interactiveSnapshot else { return }
         interactiveSnapshot = nil
         var finished = project.timeline
@@ -1034,6 +1095,493 @@ final class EditorViewModel {
         }
     }
 
+    // MARK: Pan & Zoom
+
+    var panZoomClip: Clip? {
+        guard let id = panZoom?.clipID else { return nil }
+        return project.timeline.clips.first { $0.id == id }
+    }
+
+    var canPanZoomSelection: Bool {
+        guard let clip = selectedClip else { return false }
+        return !isLocked(.clip(clip.id))
+    }
+
+    /// How the clip's picture sits in this project's canvas.
+    func pictureGeometry(for clip: Clip) -> PictureGeometry? {
+        guard let item = project.mediaItem(for: clip) else { return nil }
+        return PictureGeometry(
+            pixelWidth: item.pixelWidth, pixelHeight: item.pixelHeight,
+            framing: clip.framing, canvasAspect: project.canvas.aspect
+        )
+    }
+
+    /// The framing a position holds.
+    func panZoomBox(_ target: PanZoomTarget, of clip: Clip) -> FrameBox {
+        switch target {
+        case .start:
+            return clip.framing.box
+        case .end:
+            return clip.motion?.end ?? clip.framing.box
+        case .keyframe(let index):
+            guard let motion = clip.motion, motion.keyframes.indices.contains(index) else { return clip.framing.box }
+            return motion.keyframes[index].box
+        }
+    }
+
+    /// The moment of the video a position belongs to: the clip's first
+    /// frame, its last frame, or the place of an extra position. Kept clear
+    /// of a transition, where the neighbouring clip is still on screen.
+    func panZoomTime(_ target: PanZoomTarget, of clip: Clip) -> MediaTime? {
+        let timeline = project.timeline
+        guard let index = timeline.index(ofClip: clip.id) else { return nil }
+        let start = timeline.startTime(ofClipAt: index)
+        let frame = MediaTime(ticks: Int64(MediaTime.timescale) / Int64(max(project.frameRate, 1)))
+        let first = start + timeline.overlap(beforeClipAt: index)
+        let last = max(first, start + clip.duration - timeline.overlap(beforeClipAt: index + 1) - frame)
+        switch target {
+        case .start:
+            return first
+        case .end:
+            return last
+        case .keyframe(let position):
+            guard let motion = clip.motion, motion.keyframes.indices.contains(position) else { return first }
+            return (start + clip.duration.scaled(by: motion.keyframes[position].position)).clamped(first, last)
+        }
+    }
+
+    /// Opens Pan & Zoom for the selected clip. Everything done until Apply
+    /// is one undo step.
+    func beginPanZoom() {
+        guard panZoom == nil, let clip = selectedClip else { return }
+        guard !isLocked(.clip(clip.id)) else {
+            errorMessage = TimelineEditError.rowLocked.localizedDescription
+            Haptics.warning()
+            return
+        }
+        endInteractiveEdit()
+        pause()
+        panZoom = PanZoomSession(clipID: clip.id, target: .start)
+        beginInteractiveEdit()
+        showPanZoomTarget()
+    }
+
+    /// Keeps the changes.
+    func applyPanZoom() {
+        guard panZoom != nil else { return }
+        closePanZoom()
+        endInteractiveEdit()
+    }
+
+    private func closePanZoom() {
+        panZoom = nil
+        panZoomGestureBase = nil
+        panZoomStrokeActive = false
+        panZoomStrokeRecorded = false
+        panZoomUndo = []
+        panZoomRedo = []
+    }
+
+    /// One step back or forward through the changes made in the panel.
+    private func stepPanZoom(from: inout [Timeline], to: inout [Timeline]) {
+        guard let session = panZoom, let other = from.popLast() else { return }
+        pause()
+        panZoomGestureBase = nil
+        to.append(project.timeline)
+        project.timeline = other
+        rebuildPlayerItem()
+        // An extra position may no longer be there.
+        if case .keyframe(let index) = session.target,
+           panZoomClip?.motion?.keyframes.indices.contains(index) != true {
+            panZoom?.target = .start
+        }
+        Haptics.tap()
+    }
+
+    /// A slider is being moved: everything until `endPanZoomStroke` is one
+    /// step for Undo.
+    func beginPanZoomStroke() {
+        panZoomStrokeActive = true
+        panZoomStrokeRecorded = false
+    }
+
+    func endPanZoomStroke() {
+        panZoomStrokeActive = false
+        panZoomStrokeRecorded = false
+    }
+
+    /// Puts the clip back as it was when the panel opened (or at the last
+    /// undo or redo made while it was open).
+    func cancelPanZoom() {
+        guard panZoom != nil else { return }
+        closePanZoom()
+        snapGuide = nil
+        guard let snapshot = interactiveSnapshot else { return }
+        interactiveSnapshot = nil
+        if project.timeline != snapshot {
+            project.timeline = snapshot
+            rebuildPlayerItem()
+        }
+    }
+
+    /// Shows a position: selects it and moves the playhead to its moment.
+    func selectPanZoomTarget(_ target: PanZoomTarget) {
+        guard panZoom != nil else { return }
+        panZoom?.target = target
+        showPanZoomTarget()
+        Haptics.tap()
+    }
+
+    private func showPanZoomTarget() {
+        guard let session = panZoom, let clip = panZoomClip,
+              let time = panZoomTime(session.target, of: clip) else { return }
+        pause()
+        scrub(to: time)
+    }
+
+    /// Changes the clip's Start position and motion, keeps them inside what
+    /// the picture's shape allows, and shows the result in the preview.
+    private func editPanZoom(_ edit: (inout FrameBox, inout ClipMotion?, PictureGeometry, Clip) -> Void) {
+        guard let session = panZoom else { return }
+        beginInteractiveEdit()
+        var working = project.timeline
+        guard let index = working.index(ofClip: session.clipID),
+              let geometry = pictureGeometry(for: working.clips[index]) else { return }
+        let clip = working.clips[index]
+        var start = clip.framing.box
+        var motion = clip.motion
+        edit(&start, &motion, geometry, clip)
+        do {
+            try TimelineEditor.setPanZoom(
+                clipID: session.clipID, start: geometry.clamped(start),
+                motion: motion.map { geometry.clamped($0) }, in: &working
+            )
+        } catch {
+            return
+        }
+        guard working != project.timeline else { return }
+        if !(panZoomStrokeActive && panZoomStrokeRecorded) {
+            panZoomUndo.append(project.timeline)
+            if panZoomUndo.count > 100 { panZoomUndo.removeFirst() }
+            panZoomRedo = []
+            panZoomStrokeRecorded = true
+        }
+        project.timeline = working
+        rebuildPlayerItem()
+    }
+
+    private static func setBox(
+        _ box: FrameBox, for target: PanZoomTarget, start: inout FrameBox, motion: inout ClipMotion?
+    ) {
+        switch target {
+        case .start:
+            start = box
+        case .end:
+            // Linked positions are one framing.
+            if motion != nil { motion?.end = box } else { start = box }
+        case .keyframe(let index):
+            if let current = motion, current.keyframes.indices.contains(index) {
+                motion?.keyframes[index].box = box
+            } else {
+                start = box
+            }
+        }
+    }
+
+    /// A pinch or drag on the preview begins.
+    func beginPanZoomGesture() {
+        guard let session = panZoom, let clip = panZoomClip else { return }
+        pause()
+        showPanZoomTarget()
+        beginPanZoomStroke()
+        panZoomGestureBase = panZoomBox(session.target, of: clip)
+    }
+
+    /// The fingers on the preview changed (a second one landed, or one
+    /// lifted): what follows is measured from the framing as it is now.
+    func rebasePanZoomGesture() {
+        guard let session = panZoom, let clip = panZoomClip else { return }
+        panZoomGestureBase = panZoomBox(session.target, of: clip)
+    }
+
+    /// The pinch and drag so far, measured from where the gesture began.
+    /// `magnification` multiplies the zoom about the point (`focusX`,
+    /// `focusY`); `dx` and `dy` shift the picture. All are fractions of the
+    /// canvas.
+    func updatePanZoomGesture(magnification: Double, focusX: Double, focusY: Double, dx: Double, dy: Double) {
+        guard let session = panZoom else { return }
+        if panZoomGestureBase == nil { beginPanZoomGesture() }
+        guard let base = panZoomGestureBase else { return }
+        editPanZoom { start, motion, geometry, _ in
+            let box = geometry.adjusted(
+                base, magnification: magnification, focusX: focusX, focusY: focusY, dx: dx, dy: dy
+            )
+            Self.setBox(box, for: session.target, start: &start, motion: &motion)
+        }
+    }
+
+    func endPanZoomGesture() {
+        panZoomGestureBase = nil
+        endPanZoomStroke()
+    }
+
+    /// Moves the framing on show by a small step, for people who do not use
+    /// pinch and drag. Steps are fractions of the canvas.
+    func nudgePanZoom(magnification: Double = 1, dx: Double = 0, dy: Double = 0) {
+        guard let session = panZoom else { return }
+        showPanZoomTarget()
+        editPanZoom { start, motion, geometry, clip in
+            let box = geometry.adjusted(
+                self.panZoomBox(session.target, of: clip),
+                magnification: magnification, focusX: 0.5, focusY: 0.5, dx: dx, dy: dy
+            )
+            Self.setBox(box, for: session.target, start: &start, motion: &motion)
+        }
+    }
+
+    /// Sets the zoom of the position on show, keeping the middle of the
+    /// frame where it is.
+    func setPanZoomZoom(_ zoom: Double) {
+        guard let session = panZoom else { return }
+        editPanZoom { start, motion, geometry, clip in
+            let box = self.panZoomBox(session.target, of: clip)
+            guard box.zoom > 0 else { return }
+            let changed = geometry.adjusted(
+                box, magnification: zoom / box.zoom, focusX: 0.5, focusY: 0.5, dx: 0, dy: 0
+            )
+            Self.setBox(changed, for: session.target, start: &start, motion: &motion)
+        }
+    }
+
+    /// Linked: one framing for the whole clip, taken from the position on
+    /// show. Unlinked: Start and End are set separately and the picture
+    /// glides between them.
+    func setPanZoomLinked(_ linked: Bool) {
+        guard let session = panZoom else { return }
+        editPanZoom { start, motion, _, clip in
+            if linked {
+                start = self.panZoomBox(session.target, of: clip)
+                motion = nil
+            } else if motion == nil {
+                motion = ClipMotion(endZoom: start.zoom, endOffsetX: start.offsetX, endOffsetY: start.offsetY)
+            }
+        }
+        if linked, case .keyframe = session.target {
+            panZoom?.target = .start
+            showPanZoomTarget()
+        }
+        Haptics.tap()
+    }
+
+    func resetPanZoom(_ what: PanZoomReset) {
+        editPanZoom { start, motion, _, _ in
+            switch what {
+            case .start:
+                start = FrameBox()
+            case .end:
+                if motion != nil { motion?.end = FrameBox() } else { start = FrameBox() }
+            case .all:
+                start = FrameBox()
+                motion = nil
+            }
+        }
+        if what == .all {
+            panZoom?.target = .start
+            showPanZoomTarget()
+        }
+        Haptics.tap()
+    }
+
+    /// The easing of the movement that leaves the position on show (for the
+    /// End position, of the movement that leaves the Start).
+    func panZoomEasing(of clip: Clip, target: PanZoomTarget) -> MotionEasing {
+        guard let motion = clip.motion else { return .linear }
+        if case .keyframe(let index) = target, motion.keyframes.indices.contains(index) {
+            return motion.keyframes[index].ease.easing
+        }
+        return motion.ease.easing
+    }
+
+    func setPanZoomEasing(_ easing: MotionEasing) {
+        guard let session = panZoom else { return }
+        editPanZoom { _, motion, _, _ in
+            guard motion != nil else { return }
+            if case .keyframe(let index) = session.target, motion?.keyframes.indices.contains(index) == true {
+                motion?.keyframes[index].ease = EasingSpan(easing: easing)
+            } else {
+                motion?.ease = EasingSpan(easing: easing)
+            }
+        }
+    }
+
+    /// Sets the part of the clip the movement takes, as fractions of its
+    /// length. Extra positions stay inside it.
+    func setPanZoomWindow(start newStart: Double, end newEnd: Double) {
+        editPanZoom { _, motion, _, _ in
+            guard var current = motion else { return }
+            let gap = ClipMotion.positionTolerance * 2
+            var low = min(max(newStart, 0), 0.99)
+            var high = min(max(newEnd, 0.01), 1)
+            if let first = current.keyframes.first { low = min(low, first.position - gap) }
+            if let last = current.keyframes.last { high = max(high, last.position + gap) }
+            low = max(low, 0)
+            high = min(max(high, low + 0.01), 1)
+            current.moveStart = low
+            current.moveEnd = high
+            motion = current
+        }
+    }
+
+    /// Exchanges the Start and End positions.
+    func swapPanZoomEnds() {
+        editPanZoom { start, motion, _, clip in
+            guard clip.motion != nil else { return }
+            let settings = clip.motionPath.swappingEnds.settingsKeepingStops
+            start = settings.start
+            motion = settings.motion
+        }
+        Haptics.tap()
+    }
+
+    /// Plays the whole movement backwards.
+    func reversePanZoom() {
+        editPanZoom { start, motion, _, clip in
+            guard clip.motion != nil else { return }
+            let settings = clip.motionPath.reversed.settingsKeepingStops
+            start = settings.start
+            motion = settings.motion
+        }
+        panZoom?.target = .start
+        showPanZoomTarget()
+        Haptics.tap()
+    }
+
+    func applyPanZoomPreset(_ preset: PanZoomPreset) {
+        editPanZoom { start, motion, geometry, clip in
+            let settings = preset.settings(geometry: geometry, clipSeconds: clip.duration.seconds)
+            start = settings.start
+            motion = settings.motion
+        }
+        panZoom?.target = .start
+        showPanZoomTarget()
+        Haptics.tap()
+    }
+
+    func copyPanZoom() {
+        guard let clip = panZoomClip ?? selectedClip else { return }
+        copiedPanZoom = PanZoomSettings(start: clip.framing.box, motion: clip.motion)
+        Haptics.tap()
+    }
+
+    /// Gives the clip the copied Pan & Zoom, fitted to its own shape.
+    func pastePanZoom() {
+        guard let copied = copiedPanZoom else { return }
+        editPanZoom { start, motion, _, _ in
+            start = copied.start
+            motion = copied.motion
+        }
+        panZoom?.target = .start
+        showPanZoomTarget()
+        Haptics.tap()
+    }
+
+    /// Adds an extra position at the playhead, holding the framing the
+    /// picture already has there, so nothing moves until it is changed.
+    func addPanZoomKeyframe() {
+        guard panZoom != nil, let clip = panZoomClip,
+              let index = project.timeline.index(ofClip: clip.id) else { return }
+        let offset = playhead - project.timeline.startTime(ofClipAt: index)
+        let position = clip.motionProgress(atTimelineOffset: offset)
+        var added: Int?
+        var full = false
+        editPanZoom { start, motion, _, _ in
+            let current = motion ?? ClipMotion(endZoom: start.zoom, endOffsetX: start.offsetX, endOffsetY: start.offsetY)
+            guard current.keyframes.count < ClipMotion.mostKeyframes else {
+                full = true
+                return
+            }
+            var path = MotionPath(start: start, motion: current)
+            guard let stop = path.insertStop(at: position) else { return }
+            let settings = path.settingsKeepingStops
+            start = settings.start
+            motion = settings.motion
+            added = stop - 1
+        }
+        if let added {
+            panZoom?.target = .keyframe(added)
+            Haptics.tap()
+        } else {
+            errorMessage = full
+                ? "This clip already has \(ClipMotion.mostKeyframes) extra positions, which is the most it can hold."
+                : "Move the playhead to a moment inside the movement, away from its start, its end and the other positions, then add a position there."
+            Haptics.warning()
+        }
+    }
+
+    /// Removes the extra position on show. The movement then runs straight
+    /// from the position before it to the one after.
+    func removePanZoomKeyframe() {
+        guard let session = panZoom, case .keyframe(let index) = session.target else { return }
+        editPanZoom { _, motion, _, _ in
+            guard var current = motion, current.keyframes.indices.contains(index) else { return }
+            current.keyframes.remove(at: index)
+            if index == 0 {
+                current.ease = EasingSpan(easing: current.ease.easing)
+            } else {
+                current.keyframes[index - 1].ease = EasingSpan(easing: current.keyframes[index - 1].ease.easing)
+            }
+            motion = current
+        }
+        panZoom?.target = .start
+        showPanZoomTarget()
+        Haptics.tap()
+    }
+
+    /// Adds a copy of the extra position on show, half-way to the next one,
+    /// so the picture holds still between the two.
+    func duplicatePanZoomKeyframe() {
+        guard let session = panZoom, case .keyframe(let index) = session.target else { return }
+        var added: Int?
+        editPanZoom { _, motion, _, _ in
+            guard var current = motion, current.keyframes.indices.contains(index),
+                  current.keyframes.count < ClipMotion.mostKeyframes else { return }
+            let original = current.keyframes[index]
+            let next = index + 1 < current.keyframes.count ? current.keyframes[index + 1].position : current.moveEnd
+            guard next - original.position > ClipMotion.positionTolerance * 4 else { return }
+            let copy = MotionKeyframe(
+                position: (original.position + next) / 2, box: original.box,
+                ease: EasingSpan(easing: original.ease.easing)
+            )
+            current.keyframes[index].ease = EasingSpan(easing: original.ease.easing)
+            current.keyframes.insert(copy, at: index + 1)
+            motion = current
+            added = index + 1
+        }
+        if let added {
+            panZoom?.target = .keyframe(added)
+            showPanZoomTarget()
+            Haptics.tap()
+        } else {
+            Haptics.warning()
+        }
+    }
+
+    /// Moves the extra position on show to another moment of the clip,
+    /// between its neighbours.
+    func setPanZoomKeyframePosition(_ position: Double) {
+        guard let session = panZoom, case .keyframe(let index) = session.target else { return }
+        editPanZoom { _, motion, _, _ in
+            guard var current = motion, current.keyframes.indices.contains(index) else { return }
+            let gap = ClipMotion.positionTolerance * 2
+            let low = (index > 0 ? current.keyframes[index - 1].position : current.moveStart) + gap
+            let high = (index + 1 < current.keyframes.count ? current.keyframes[index + 1].position : current.moveEnd) - gap
+            guard high >= low else { return }
+            current.keyframes[index].position = min(max(position, low), high)
+            motion = current
+        }
+        showPanZoomTarget()
+    }
+
     // MARK: Still frames and playing backwards
 
     /// Whether the playhead is on this clip, so its frame there can be held.
@@ -1300,7 +1848,7 @@ final class EditorViewModel {
         defer { isImporting = false }
         var imported: [MediaItem] = []
         var problems: [String] = []
-        let noun = kind == .image ? "photo" : "video"
+        let noun = kind == .image || kind == .photoClip ? "photo" : "video"
         for (index, item) in items.enumerated() {
             importStatus = "Adding \(noun) \(index + 1) of \(items.count)…"
             do {
@@ -1331,6 +1879,19 @@ final class EditorViewModel {
                         originalName: "Photo \(project.media.count + imported.count + 1)",
                         into: mediaDirectory
                     ))
+                case .photoClip:
+                    guard let data = try await item.loadTransferable(type: Data.self) else {
+                        problems.append("One photo could not be loaded from Photos.")
+                        continue
+                    }
+                    let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
+                    let temporary = FileManager.default.temporaryDirectory
+                        .appendingPathComponent("picked-\(UUID().uuidString).\(ext)")
+                    try data.write(to: temporary)
+                    defer { try? FileManager.default.removeItem(at: temporary) }
+                    imported.append(try await importPhotoAsClip(
+                        at: temporary, name: "Photo \(project.media.count + imported.count + 1)"
+                    ))
                 case .audio:
                     continue
                 }
@@ -1356,6 +1917,8 @@ final class EditorViewModel {
                     imported.append(try await MediaImporter.importVideo(at: url, originalName: name, into: mediaDirectory))
                 case .image:
                     imported.append(try await MediaImporter.importImage(at: url, originalName: name, into: mediaDirectory))
+                case .photoClip:
+                    imported.append(try await importPhotoAsClip(at: url, name: name))
                 case .audio:
                     imported.append(try await MediaImporter.importAudio(at: url, originalName: name, into: mediaDirectory))
                 }
@@ -1364,6 +1927,19 @@ final class EditorViewModel {
             }
         }
         finishImport(imported, kind: kind, problems: problems)
+    }
+
+    /// A photo cannot sit on the main row as it is: the row plays video. So
+    /// a very short video of the photo is written, and the clip holds its
+    /// one picture for as long as it is asked to, like a still frame.
+    private func importPhotoAsClip(at url: URL, name: String) async throws -> MediaItem {
+        let movie = FileManager.default.temporaryDirectory
+            .appendingPathComponent("photo-\(UUID().uuidString).mov")
+        defer { try? FileManager.default.removeItem(at: movie) }
+        let reachable = url.startAccessingSecurityScopedResource()
+        defer { if reachable { url.stopAccessingSecurityScopedResource() } }
+        try await StillMovieWriter.write(imageAt: url, to: movie)
+        return try await MediaImporter.importVideo(at: movie, originalName: name, into: mediaDirectory)
     }
 
     private func finishImport(_ imported: [MediaItem], kind: ImportKind, problems: [String]) {
@@ -1385,6 +1961,10 @@ final class EditorViewModel {
                                 clip.transitionIn = ClipTransition(kind: kind, duration: ClipTransition.defaultDuration)
                             }
                         }
+                        try TimelineEditor.append(clip, to: &timeline)
+                        newSelection = .clip(clip.id)
+                    case .photoClip:
+                        let clip = TimelineEditor.makePhotoClip(for: media)
                         try TimelineEditor.append(clip, to: &timeline)
                         newSelection = .clip(clip.id)
                     case .image:
