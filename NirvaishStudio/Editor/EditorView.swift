@@ -330,9 +330,15 @@ struct EditorView: View {
             .padding(.trailing, 8)
             .frame(minHeight: 44)
             .tint(.white)
-            ViewThatFits(in: .vertical) {
-                panelBody
+            if model.panZoom != nil {
+                // Always the same view, so opening More does not swap the
+                // panel for a scrolling copy that has forgotten it is open.
                 ScrollView(.vertical) { panelBody }
+            } else {
+                ViewThatFits(in: .vertical) {
+                    panelBody
+                    ScrollView(.vertical) { panelBody }
+                }
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)

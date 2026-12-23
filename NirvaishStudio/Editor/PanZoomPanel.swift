@@ -44,7 +44,7 @@ struct PanZoomPanel: View {
                 model.cancelPanZoom()
             } label: {
                 // Tall enough to tap comfortably.
-                Text("Cancel").frame(minHeight: 32)
+                Text("Cancel").lineLimit(1).fixedSize().frame(minHeight: 32)
             }
             .buttonStyle(.bordered)
             .tint(.white)
@@ -58,10 +58,16 @@ struct PanZoomPanel: View {
                 Button("Reset everything", role: .destructive) { model.resetPanZoom(.all) }
                     .accessibilityIdentifier("panZoom.reset.all")
             } label: {
-                Text("Reset").frame(minHeight: 32)
+                // The side panel is narrow: a sign there, the word elsewhere.
+                if compact {
+                    Image(systemName: "arrow.counterclockwise").frame(minWidth: 22, minHeight: 32)
+                } else {
+                    Text("Reset").lineLimit(1).fixedSize().frame(minHeight: 32)
+                }
             }
             .buttonStyle(.bordered)
             .tint(.white)
+            .accessibilityLabel("Reset")
             .accessibilityIdentifier("panZoom.reset")
 
             Spacer(minLength: 4)
@@ -78,7 +84,7 @@ struct PanZoomPanel: View {
             Button {
                 model.applyPanZoom()
             } label: {
-                Text("Apply").frame(minHeight: 30)
+                Text("Apply").lineLimit(1).fixedSize().frame(minHeight: 30)
             }
             .buttonStyle(PrimaryGlassButtonStyle())
             .accessibilityIdentifier("panZoom.apply")
