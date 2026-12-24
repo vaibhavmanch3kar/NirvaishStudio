@@ -90,7 +90,7 @@ In App Store Connect since 24 December 2026: the description and keywords above 
 | App Privacy answers | "Data Not Collected", published by the owner on 24 December 2026 |
 | EU trader status | Owner's decision; see `docs/COMPLIANCE_RESEARCH.md` |
 | Price | Free. The owner decided on 24 December 2026; entered in App Store Connect the same day |
-| App icon | Placeholder drawing; decide whether to keep it |
+| App icon | Redrawn for build 9 in the app's colours; the owner to confirm it on the phone |
 | Copyright line | "2026 Vaibhav Manchekar" (the account holder's name), entered 24 December 2026; change it if the app is to be published under a brand name |
 
 ## Not yet decided

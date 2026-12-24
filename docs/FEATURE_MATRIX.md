@@ -158,7 +158,7 @@ The last column also gives the classification the release audit asked for.
 
 | Feature | Status | What exists today |
 |---|---|---|
-| Edit Doctor: check a project before export | Tested | Working with limitations. Rules, fixes and the screen pass tests in the simulator. Limits set by arithmetic, never tried on real footage; three frames and two minutes of sound per clip; first 24 clips. |
+| Edit Doctor: check a project before export | Tested | Working with limitations. Rules, fixes and the screen pass tests in the simulator. Limits set by arithmetic; the focus limit alone was tried on real video on a PC (98 stretches, no false alarm, heavy blur caught, mild blur missed); three frames and two minutes of sound per clip; first 24 clips. |
 | Edit Doctor: one-tap fixes with Undo | Tested | Verified and working in the simulator: move a title inside, fill the frame, brighten. |
 | Export check: finished file compared with the settings | Tested | Working with limitations: size, length, frame rate and presence of sound only. |
 | MultiPublish: versions for other platforms | Tested | Working with limitations: a centred crop, not subject tracking; each version copies the media. |

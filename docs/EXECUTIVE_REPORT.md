@@ -17,7 +17,7 @@ Nothing found in the code blocks a release. What blocks it is outside the code:
 | 5 | Cleared on 24 December 2026. The owner declared non-trader under the EU Digital Services Act; App Store Connect shows the regulation as Active for 27 countries or regions and no contact details are shown publicly. To be redone if the app ever charges. Whether non-trader is the right reading stays on the lawyer's list | Owner |
 | 6 | The upload key has the Admin role and is not behind an approval gate | Owner, on GitHub and App Store Connect |
 
-Not blockers, but decide before release (the price is decided: free, set in App Store Connect on 24 December 2026): the placeholder icon, whether the public repository should carry a licence, and whether to remove a personal name from one document's properties.
+Not blockers, but decide before release (the price is decided: free, set in App Store Connect on 24 December 2026): the redrawn icon in build 9 (drawn by script; the owner should look at it on the phone), whether the public repository should carry a licence, and whether to remove a personal name from one document's properties.
 
 ## What was done
 
@@ -37,7 +37,7 @@ Not blockers, but decide before release (the price is decided: free, set in App 
 
 | Feature | Built | Tested in simulator | On an iPhone | Main limitation |
 |---|---|---|---|---|
-| Edit Doctor, with the export check | Yes | Yes | No | "Dark" and "out of focus" limits were set by arithmetic; it samples three frames per clip |
+| Edit Doctor, with the export check | Yes | Yes | No | "Dark" limit set by arithmetic; the focus limit was tried on 98 stretches of real video on a PC (none flagged as they were, 81 flagged after heavy blur), not on iPhone footage; it samples three frames per clip |
 | MultiPublish ("Versions for other platforms") | Yes | Yes | No | A centred crop; it does not find the subject. Versions copy the videos |
 | Private Studio, with the in-app policy | Yes | Yes | No | A statement and a status page, not extra protection |
 

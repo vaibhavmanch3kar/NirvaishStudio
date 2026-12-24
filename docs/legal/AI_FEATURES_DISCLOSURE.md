@@ -19,7 +19,7 @@ Checked against the code on 24 December 2026.
 ## Wording to use and to avoid
 
 - Captions may be described as "made on your iPhone". Do not promise accuracy; recognition quality depends on the language, the speaker and the recording, and has not been measured for Marathi or Hindi in this project.
-- Edit Doctor should be described as "checks" or "looks for", not "AI" and not "guarantees". Its focus check is rough and its limits are untested on real footage.
+- Edit Doctor should be described as "checks" or "looks for", not "AI" and not "guarantees". Its focus check is rough: on a small sample of real video it raised no false alarm and caught heavy blur, but it misses mild softness and has not been measured on iPhone camera footage (docs/KNOWN_ISSUES.md, item 17).
 - MultiPublish should not be called "smart reframing" or "AI reframing": it does not find the subject.
 
 ## If a cloud or AI service is ever added

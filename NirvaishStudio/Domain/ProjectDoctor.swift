@@ -136,7 +136,9 @@ enum ProjectDoctor {
     /// A frame with this much variation has something in it to be sharp.
     static let softMinimumSpread = 0.08
     /// Crispest edge divided by variation; below this the frame has shapes
-    /// but not one crisp edge. Not checked against real footage.
+    /// but not one crisp edge. Tried on 98 stretches of real video on
+    /// 24 December 2026 (docs/KNOWN_ISSUES.md): none flagged as they were,
+    /// most flagged once heavily blurred. Mild softness passes unnoticed.
     static let softDetailRatio = 0.25
     /// Loudness below this is silence.
     static let silenceLevel: Float = 0.003

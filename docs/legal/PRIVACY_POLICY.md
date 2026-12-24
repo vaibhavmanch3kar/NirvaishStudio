@@ -36,11 +36,11 @@ Apple may give us totals such as how many times the app was downloaded, and cras
 
 ## If you write to us
 
-If you email the support address, we receive your address and whatever you write, and use it only to answer you.
+If you send a message through the support page, we receive what you enter in the form and use it only to answer you. The website's policy says how those messages are kept.
 
-## Changes and contact
+## Changes
 
-If a later version changes any of this, this page and the page inside the app will change first, and the app will say so. Questions go to the support address shown on the app's App Store page.
+If a later version of the app changes any of this, this page and the page inside the app will change first, with a new date.
 
 ---
 

@@ -543,6 +543,13 @@ final class HardeningTests: XCTestCase {
         let titles = [PermissionState.notAsked, .allowed, .refused, .restricted].map(\.title)
         XCTAssertEqual(Set(titles).count, 4)
         XCTAssertEqual(Set(PrivacyPolicyView.parts.map(\.id)).count, PrivacyPolicyView.parts.count)
+        // The parts the published policy has; the in-app copy must not fall behind it again.
+        XCTAssertEqual(
+            PrivacyPolicyView.parts.map(\.id),
+            ["about", "collect", "stored", "permissions", "leaves", "keep", "children", "apple", "write", "changes"]
+        )
+        let permissions = PrivacyPolicyView.parts.first { $0.id == "permissions" }?.text ?? ""
+        XCTAssertTrue(permissions.contains("never asked for"))
     }
 }
 

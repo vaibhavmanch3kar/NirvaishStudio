@@ -14,6 +14,10 @@ struct PrivacyPolicyView: View {
 
     static let parts: [Part] = [
         Part(
+            id: "about", title: "About this policy",
+            text: "Nirvaish Studio is a video editor for iPhone, published by Vaibhav Manchekar. This page is about the app."
+        ),
+        Part(
             id: "collect", title: "What we collect",
             text: "Nothing. Nirvaish Studio has no account, no advertising, no analytics and no tracking. It contains no code that sends information to us or to anyone else, so we never receive your videos, photos, recordings, projects or anything about how you use the app."
         ),
@@ -23,7 +27,7 @@ struct PrivacyPolicyView: View {
         ),
         Part(
             id: "permissions", title: "What the app asks to use",
-            text: "The microphone, only while you record a voice-over. Speech recognition, only to make captions from a clip's sound; this is done on the iPhone. Adding to Photos, only to save a finished video. Each is asked for when you first use that feature, and each can be refused or changed later in iPhone Settings. The app works without them."
+            text: "The microphone, only while you record a voice-over. Speech recognition, only to make captions from a clip's sound; this is done on the iPhone. Adding to Photos, only to save a finished video. Each is asked for when you first use that feature, and each can be refused or changed later in iPhone Settings. The app works without them. The camera, your location, your contacts and tracking are never asked for."
         ),
         Part(
             id: "leaves", title: "When your videos leave the app",
@@ -42,8 +46,12 @@ struct PrivacyPolicyView: View {
             text: "Apple may give us totals such as how many times the app was downloaded, and crash reports from people who chose to share them with developers. These come from Apple under Apple's privacy policy and do not contain your videos."
         ),
         Part(
-            id: "changes", title: "Changes and contact",
-            text: "If a later version changes any of this, this page and the published policy will change first, and the app will say so. Questions go to the support address shown on the app's App Store page."
+            id: "write", title: "If you write to us",
+            text: "If you send a message through the support page (vaibhavmanchekar.com/nirvaish-studio/support), we receive what you enter in the form and use it only to answer you. The website's own policy (vaibhavmanchekar.com/privacy) says how those messages are kept. The app does not open either page for you."
+        ),
+        Part(
+            id: "changes", title: "Changes",
+            text: "If a later version of the app changes any of this, this page and the published policy will change first, with a new date."
         ),
     ]
 
