@@ -19,6 +19,15 @@ enum AudioAnalyzer {
     static func envelope(
         of url: URL, from start: MediaTime, duration: MediaTime, windowSeconds: Double = 0.05
     ) async throws -> [Float] {
+        try await measure(of: url, from: start, duration: duration, windowSeconds: windowSeconds).levels
+    }
+
+    /// The loudness of consecutive windows, and the share of samples that
+    /// sit at the very top of the scale, where a recording that was too
+    /// loud is cut off.
+    static func measure(
+        of url: URL, from start: MediaTime, duration: MediaTime, windowSeconds: Double = 0.05
+    ) async throws -> SoundMeasure {
         let asset = AVURLAsset(url: url)
         guard let track = try await asset.loadTracks(withMediaType: .audio).first else {
             throw AudioAnalyzerError.noAudio
@@ -47,6 +56,8 @@ enum AudioAnalyzer {
         var result: [Float] = []
         var sum = 0.0
         var count = 0
+        var total = 0
+        var atLimit = 0
         while let buffer = output.copyNextSampleBuffer() {
             try Task.checkCancellation()
             guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
@@ -59,6 +70,8 @@ enum AudioAnalyzer {
                     let value = Double(sample) / 32_768
                     sum += value * value
                     count += 1
+                    total += 1
+                    if sample >= 32_760 || sample <= -32_760 { atLimit += 1 }
                     if count == perWindow {
                         result.append(Float((sum / Double(count)).squareRoot()))
                         sum = 0
@@ -71,7 +84,10 @@ enum AudioAnalyzer {
             result.append(Float((sum / Double(count)).squareRoot()))
         }
         guard reader.status != .failed else { throw reader.error ?? AudioAnalyzerError.unreadable }
-        return result
+        return SoundMeasure(
+            levels: result, windowSeconds: windowSeconds,
+            clippedShare: total > 0 ? Double(atLimit) / Double(total) : 0
+        )
     }
 
     /// Copies one stretch of a file's sound into a temporary file, for speech

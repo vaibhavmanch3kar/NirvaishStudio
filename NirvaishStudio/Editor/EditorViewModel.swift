@@ -172,6 +172,8 @@ final class EditorViewModel {
         self.store = store
         player.actionAtItemEnd = .pause
         if dropped > 0 {
+            // The file as it was is kept beside the repaired one.
+            store.keepBackup(of: project.id)
             errorMessage = "\(dropped) item(s) pointed at files that are no longer in this project, or ran past the end of the video, and were removed."
             try? store.save(project)
         }
@@ -1095,6 +1097,40 @@ final class EditorViewModel {
         }
     }
 
+    // MARK: Edit Doctor
+
+    /// Makes one of Edit Doctor's fixes, as an ordinary edit with its own
+    /// undo step. False when nothing changed; `errorMessage` then says why,
+    /// if there is a reason.
+    @discardableResult
+    func applyDoctorFix(_ fix: DoctorFix) -> Bool {
+        pause()
+        let project = self.project
+        return apply { timeline in
+            try ProjectDoctor.apply(fix, to: project, in: &timeline)
+        }
+    }
+
+    /// Selects the item a finding is about and moves the playhead to it.
+    func show(_ target: DoctorTarget) {
+        pause()
+        let timeline = project.timeline
+        switch target {
+        case .clip(let id):
+            guard let index = timeline.index(ofClip: id) else { return }
+            selection = .clip(id)
+            scrub(to: timeline.startTime(ofClipAt: index))
+        case .overlay(let id):
+            guard let overlay = timeline.overlays.first(where: { $0.id == id }) else { return }
+            selection = .overlay(id)
+            scrub(to: overlay.start)
+        case .audio(let id):
+            guard let audio = timeline.audioClips.first(where: { $0.id == id }) else { return }
+            selection = .audio(id)
+            scrub(to: audio.start)
+        }
+    }
+
     // MARK: Pan & Zoom
 
     var panZoomClip: Clip? {
@@ -2014,7 +2050,7 @@ final class EditorViewModel {
         used.formUnion(project.timeline.clips.compactMap { $0.reversedFrom?.mediaID })
         let unused = project.media.filter { !used.contains($0.id) }
         guard !unused.isEmpty else { return false }
-        for item in unused {
+        for item in unused where MediaItem.isSafeFileName(item.fileName) {
             try? FileManager.default.removeItem(at: mediaDirectory.appendingPathComponent(item.fileName))
         }
         project.media.removeAll { !used.contains($0.id) }

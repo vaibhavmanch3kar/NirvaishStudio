@@ -21,6 +21,8 @@ struct NirvaishStudioApp: App {
 
     @MainActor
     private static func makeStore() -> ProjectStore {
+        // Working files left by a run that was closed mid-task.
+        Housekeeping.sweepWorkingFiles()
         #if DEBUG
         return ProjectStore(rootURL: UITestSupport.makeStoreURL())
         #else

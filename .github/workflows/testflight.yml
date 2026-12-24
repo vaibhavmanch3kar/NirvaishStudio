@@ -21,6 +21,11 @@ on:
         type: boolean
         default: true
 
+# The job only reads the repository. It cannot push, comment or change
+# settings with the token GitHub gives it.
+permissions:
+  contents: read
+
 jobs:
   testflight:
     runs-on: macos-15
@@ -29,11 +34,15 @@ jobs:
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
       ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-      KEY_TEXT: ${{ secrets.APP_STORE_CONNECT_KEY }}
     steps:
-      - uses: actions/checkout@v4
+      # v4, pinned to the commit so a moved tag cannot change what runs.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
 
       - name: Check that the Apple details have been provided
+        env:
+          KEY_TEXT: ${{ secrets.APP_STORE_CONNECT_KEY }}
         run: |
           missing=""
           [ -n "$TEAM_ID" ] || missing="$missing APPLE_TEAM_ID"
@@ -52,7 +61,10 @@ jobs:
           if [ -n "$newest" ]; then sudo xcode-select -s "$newest"; fi
           xcodebuild -version
 
+      # The key's text is given to this one step only.
       - name: Write the key to a file that is deleted afterwards
+        env:
+          KEY_TEXT: ${{ secrets.APP_STORE_CONNECT_KEY }}
         run: |
           mkdir -p "$RUNNER_TEMP/keys"
           printf '%s' "$KEY_TEXT" > "$RUNNER_TEMP/keys/AuthKey_$KEY_ID.p8"
@@ -79,10 +91,12 @@ jobs:
             | tee archive.log
 
       - name: Sign it for the App Store and, if asked, send it to TestFlight
+        env:
+          UPLOAD: ${{ inputs.upload }}
         run: |
           set -o pipefail
           destination=export
-          if [ "${{ inputs.upload }}" = "true" ]; then destination=upload; fi
+          if [ "$UPLOAD" = "true" ]; then destination=upload; fi
           cat > ExportOptions.plist <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -112,9 +126,11 @@ jobs:
 
       - name: Keep the logs and, when it was not uploaded, the signed file
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: signed-build
+          # The repository is public: these are not kept long.
+          retention-days: 3
           path: |
             archive.log
             export.log

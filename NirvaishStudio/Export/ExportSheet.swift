@@ -17,6 +17,8 @@ final class ExportController {
     private(set) var progress = 0.0
     private(set) var outputURL: URL?
     private(set) var info: ExportedFileInfo?
+    /// What the file was asked to be, to compare the finished file with.
+    private(set) var expectation: ExportExpectation?
     private(set) var photosMessage: String?
     private(set) var isSavingToPhotos = false
 
@@ -30,6 +32,7 @@ final class ExportController {
         info = nil
         photosMessage = nil
         let settings = self.settings
+        expectation = ExportExpectation(project: project, settings: settings)
         task = Task { [weak self] in
             do {
                 let url = try await ExportService.export(
@@ -225,6 +228,25 @@ struct ExportSheet: View {
                 LabeledContent("Frame rate", value: String(format: "%.0f fps", info.frameRate))
                 LabeledContent("Sound", value: info.hasAudio ? "Yes" : "No sound")
                 LabeledContent("File size", value: ByteCountFormatter.string(fromByteCount: info.fileSizeBytes, countStyle: .file))
+                if let expectation = controller.expectation {
+                    let differences = expectation.differences(from: info)
+                    if differences.isEmpty {
+                        Label("Checked: the size, length, frame rate and sound are what you asked for", systemImage: "checkmark.seal.fill")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.subtle)
+                            .accessibilityIdentifier("export.verified")
+                    } else {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label("The file differs from what was asked for", systemImage: "exclamationmark.triangle.fill")
+                                .font(.footnote.weight(.semibold))
+                            ForEach(differences, id: \.self) { line in
+                                Text(line).font(.footnote)
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("export.differs")
+                    }
+                }
             } else {
                 Text("The file was written, but its details could not be read back.")
                     .foregroundStyle(Theme.subtle)

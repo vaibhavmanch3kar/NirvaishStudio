@@ -3,7 +3,9 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(AppearanceSetting.storageKey) private var appearance = AppearanceSetting.system.rawValue
+    @Environment(ProjectStore.self) private var store
     @State private var exportsSize: Int64 = 0
+    @State private var confirmRemoveUnreadable = false
 
     var body: some View {
         NavigationStack {
@@ -17,7 +19,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Appearance")
                 } footer: {
-                    Text("The editing screen always uses a dark workspace.")
+                    Text("The editing screen follows this too. The video preview itself always sits on black.")
                 }
 
                 Section {
@@ -37,9 +39,34 @@ struct SettingsView: View {
                     Text("This removes only the app's own copies of finished exports. Videos you saved to Photos or Files, and your projects, are not touched.")
                 }
 
-                Section("Privacy") {
+                if store.unreadableCount > 0 {
+                    Section {
+                        Button("Remove \(store.unreadableCount) unreadable project(s)", role: .destructive) {
+                            confirmRemoveUnreadable = true
+                        }
+                        .accessibilityIdentifier("settings.removeUnreadable")
+                    } footer: {
+                        Text("These are projects whose file is damaged or was made by a newer version of the app. They cannot be opened here and still take up room.")
+                    }
+                }
+
+                Section {
+                    NavigationLink {
+                        PrivateStudioView()
+                    } label: {
+                        Label("Private Studio", systemImage: "lock.shield")
+                    }
+                    .accessibilityIdentifier("settings.privateStudio")
+                    NavigationLink {
+                        PrivacyPolicyView()
+                    } label: {
+                        Label("Privacy policy", systemImage: "doc.text")
+                    }
+                    .accessibilityIdentifier("settings.privacyPolicy")
+                } header: {
+                    Text("Privacy")
+                } footer: {
                     Text("Your projects and videos stay on this iPhone. Nirvaish Studio has no account, no tracking, and uploads nothing.")
-                    Text("Videos you add are copied into the project, so the originals in Photos or Files are never changed.")
                 }
 
                 Section("About") {
@@ -55,6 +82,18 @@ struct SettingsView: View {
             }
             .onAppear {
                 exportsSize = ExportService.exportsSizeBytes()
+            }
+            .confirmationDialog(
+                "Remove the projects that cannot be opened?",
+                isPresented: $confirmRemoveUnreadable,
+                titleVisibility: .visible
+            ) {
+                Button("Remove them", role: .destructive) {
+                    store.deleteUnreadable()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Their files and the copies of their videos inside the app are deleted. This cannot be undone. Projects you can open are not touched.")
             }
         }
     }

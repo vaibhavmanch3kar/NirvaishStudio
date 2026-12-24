@@ -119,10 +119,25 @@ struct MediaItem: Codable, Equatable, Identifiable, Sendable {
         case id, fileName, originalName, duration, pixelWidth, pixelHeight, hasAudio, kind
     }
 
+    /// A plain file name: no folders, no "..", not hidden. The name is
+    /// joined to the project's Media folder to read and to delete the file,
+    /// so anything else could reach outside the project.
+    static func isSafeFileName(_ name: String) -> Bool {
+        guard !name.isEmpty, name.count <= 255, !name.hasPrefix(".") else { return false }
+        guard !name.contains("/"), !name.contains("\\"), !name.contains("\0") else { return false }
+        return name == (name as NSString).lastPathComponent
+    }
+
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
         fileName = try container.decode(String.self, forKey: .fileName)
+        guard MediaItem.isSafeFileName(fileName) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .fileName, in: container,
+                debugDescription: "A media file name must be a plain name inside the project's Media folder."
+            )
+        }
         originalName = try container.decode(String.self, forKey: .originalName)
         duration = try container.decode(MediaTime.self, forKey: .duration)
         pixelWidth = try container.decode(Int.self, forKey: .pixelWidth)

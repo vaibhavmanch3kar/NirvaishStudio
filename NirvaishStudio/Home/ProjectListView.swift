@@ -28,6 +28,7 @@ struct ProjectListView: View {
     @State private var renameTarget: ProjectSummary?
     @State private var renameText = ""
     @State private var deleteTarget: ProjectSummary?
+    @State private var versionsTarget: ProjectSummary?
     @State private var errorMessage: String?
 
     private var sort: ProjectSort { ProjectSort(rawValue: sortRaw) ?? .modified }
@@ -99,6 +100,10 @@ struct ProjectListView: View {
         }
         .sheet(isPresented: $showSettings) {
             SettingsView()
+                .studioSheet()
+        }
+        .sheet(item: $versionsTarget) { summary in
+            MultiPublishSheet(summary: summary)
                 .studioSheet()
         }
         .alert("Rename project", isPresented: renameBinding) {
@@ -178,6 +183,11 @@ struct ProjectListView: View {
                                 perform { _ = try store.duplicate(id: summary.id) }
                             } label: {
                                 Label("Duplicate", systemImage: "plus.square.on.square")
+                            }
+                            Button {
+                                versionsTarget = summary
+                            } label: {
+                                Label("Versions for other platforms…", systemImage: "rectangle.on.rectangle.angled")
                             }
                             Button(role: .destructive) {
                                 deleteTarget = summary

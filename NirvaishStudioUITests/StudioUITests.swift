@@ -800,6 +800,9 @@ final class EditorFlowTests: StudioUITestCase {
             .matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "1920 × 1080", "1920 × 1080")).firstMatch
         XCTAssertTrue(size.exists, "the finished file should be reported as 1920 × 1080")
         XCTAssertTrue(element("export.share").exists)
+        // The app compares the finished file with what was asked for.
+        XCTAssertFalse(element("export.differs").exists, "the finished file was reported as different from the settings")
+        XCTAssertTrue(element("export.verified").exists, "the finished file should be reported as checked")
         snap("28-export-finished")
 
         app.buttons["Export again with other settings"].tap()
@@ -872,6 +875,112 @@ final class EditorFlowTests: StudioUITestCase {
 }
 
 // MARK: Accessibility
+
+/// Edit Doctor, MultiPublish and Private Studio, used the way a person would.
+final class FlagshipUITests: StudioUITestCase {
+    /// Scrolls a list until the element is on screen.
+    private func bringIntoView(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let found = element(identifier)
+        for _ in 0..<5 where !(found.exists && found.isHittable) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(found.waitForExistence(timeout: 5), "\(identifier) did not appear", file: file, line: line)
+        return found
+    }
+
+    func testEditDoctorFindsATitleNearTheEdgeAndMovesIt() {
+        launch(extra: ["-uiTestEdgeTitle"])
+        openDemo()
+        require("editor.doctor").tap()
+        // Reading the files of the demo project.
+        let fix = require("doctor.fix.textOutsideSafeArea", timeout: 120)
+        XCTAssertTrue(element("doctor.show.textOutsideSafeArea").exists)
+        snap("60-edit-doctor-finding")
+
+        fix.tap()
+        wait("the finding should go once it is fixed") { !self.element("doctor.fix.textOutsideSafeArea").exists }
+        XCTAssertTrue(element("doctor.note").exists, "the sheet should say that the fix was made")
+        snap("61-edit-doctor-fixed")
+        element("doctor.done").tap()
+
+        // The fix is an ordinary edit, so Undo takes it back and Edit
+        // Doctor finds the title again.
+        let undo = require("editor.undo")
+        XCTAssertTrue(undo.isEnabled, "the fix should be undoable")
+        undo.tap()
+        element("editor.doctor").tap()
+        let show = require("doctor.show.textOutsideSafeArea", timeout: 120)
+
+        // Show me closes the sheet and goes to where the title starts.
+        show.tap()
+        wait("the sheet should close") { !self.element("doctor.done").exists }
+        wait("the playhead should have moved to the title, 3.5 seconds in") { !self.timecode().contains("Position 0:00") }
+        snap("62-edit-doctor-show-me")
+    }
+
+    func testEditDoctorSaysWhenThereIsNothingToFix() {
+        launch()
+        openDemo()
+        require("editor.doctor").tap()
+        require("doctor.clear", timeout: 120)
+        snap("63-edit-doctor-clear")
+        element("doctor.done").tap()
+        XCTAssertTrue(element("editor.playPause").waitForExistence(timeout: 10))
+    }
+
+    func testMakeVersionsForOtherPlatforms() {
+        launch()
+        let card = element("home.project.Demo")
+        XCTAssertTrue(card.waitForExistence(timeout: 420), "the demo project never appeared")
+        card.press(forDuration: 1.2)
+        let menuItem = app.buttons["Versions for other platforms…"]
+        XCTAssertTrue(menuItem.waitForExistence(timeout: 10))
+        menuItem.tap()
+
+        let make = require("multipublish.make")
+        XCTAssertFalse(make.isEnabled, "nothing is chosen yet")
+        require("multipublish.target.reels").tap()
+        require("multipublish.target.square").tap()
+        XCTAssertTrue(make.isEnabled)
+        snap("64-multipublish-choose")
+        make.tap()
+        require("multipublish.made", timeout: 30)
+        XCTAssertEqual(all("multipublish.made").count, 2)
+        snap("65-multipublish-made")
+        element("multipublish.close").tap()
+
+        let reel = require("home.project.Demo – Instagram Reel")
+        XCTAssertTrue(element("home.project.Demo – Instagram square post").exists)
+        XCTAssertTrue(element("home.project.Demo").exists, "the original should still be there")
+        snap("66-home-with-versions")
+
+        // The version opens as a project of its own, in the tall shape.
+        reel.tap()
+        require("editor.playPause", timeout: 30)
+        XCTAssertTrue(all("editor.clip").firstMatch.waitForExistence(timeout: 30), "the version has no clips")
+        snap("67-reel-version-in-editor")
+    }
+
+    func testPrivateStudioAndThePrivacyPolicy() {
+        launch(seed: false)
+        require("home.settings", timeout: 30).tap()
+        bringIntoView("settings.privateStudio").tap()
+        require("private.summary")
+        XCTAssertTrue(element("private.statement.onPhone").exists)
+        snap("68-private-studio")
+
+        let microphone = bringIntoView("private.permission.microphone")
+        let answers = ["Not asked yet", "Allowed", "Not allowed", "Restricted on this iPhone"]
+        XCTAssertTrue(answers.contains { microphone.label.contains($0) }, "the microphone row should show iOS's answer, not: \(microphone.label)")
+        snap("69-private-studio-permissions")
+        _ = bringIntoView("private.projectsSize")
+
+        app.navigationBars["Private Studio"].buttons.element(boundBy: 0).tap()
+        bringIntoView("settings.privacyPolicy").tap()
+        require("policy.collect")
+        snap("70-privacy-policy")
+    }
+}
 
 /// Apple's automated accessibility audit on each main screen. This is a
 /// report, not a gate: every issue is printed and attached so it can be

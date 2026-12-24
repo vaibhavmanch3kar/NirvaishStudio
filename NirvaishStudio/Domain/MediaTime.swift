@@ -17,7 +17,8 @@ struct MediaTime: Codable, Hashable, Comparable, Sendable {
 
     init(seconds: Double) {
         let safe = seconds.isFinite ? seconds : 0
-        self.ticks = Int64((safe * Double(Self.timescale)).rounded())
+        let value = (safe * Double(Self.timescale)).rounded()
+        self.ticks = Int64(exactly: value) ?? (value > 0 ? .max : .min)
     }
 
     var seconds: Double {
@@ -28,25 +29,41 @@ struct MediaTime: Codable, Hashable, Comparable, Sendable {
         lhs.ticks < rhs.ticks
     }
 
+    // Sums stop at the largest value instead of trapping, so absurd numbers
+    // in a damaged project file cannot crash the app.
+    private static func sum(_ a: Int64, _ b: Int64) -> Int64 {
+        let (value, overflow) = a.addingReportingOverflow(b)
+        guard overflow else { return value }
+        return b > 0 ? .max : .min
+    }
+
+    private static func difference(_ a: Int64, _ b: Int64) -> Int64 {
+        let (value, overflow) = a.subtractingReportingOverflow(b)
+        guard overflow else { return value }
+        return b < 0 ? .max : .min
+    }
+
     static func + (lhs: MediaTime, rhs: MediaTime) -> MediaTime {
-        MediaTime(ticks: lhs.ticks + rhs.ticks)
+        MediaTime(ticks: sum(lhs.ticks, rhs.ticks))
     }
 
     static func - (lhs: MediaTime, rhs: MediaTime) -> MediaTime {
-        MediaTime(ticks: lhs.ticks - rhs.ticks)
+        MediaTime(ticks: difference(lhs.ticks, rhs.ticks))
     }
 
     static func += (lhs: inout MediaTime, rhs: MediaTime) {
-        lhs.ticks += rhs.ticks
+        lhs.ticks = sum(lhs.ticks, rhs.ticks)
     }
 
     static func -= (lhs: inout MediaTime, rhs: MediaTime) {
-        lhs.ticks -= rhs.ticks
+        lhs.ticks = difference(lhs.ticks, rhs.ticks)
     }
 
     /// This time multiplied by `factor`, rounded to the nearest tick.
     func scaled(by factor: Double) -> MediaTime {
-        MediaTime(ticks: Int64((Double(ticks) * factor).rounded()))
+        let value = (Double(ticks) * factor).rounded()
+        guard value.isFinite else { return .zero }
+        return MediaTime(ticks: Int64(exactly: value) ?? (value > 0 ? .max : .min))
     }
 
     /// Clamps into `lower...upper`. If the bounds are inverted, `lower` wins.

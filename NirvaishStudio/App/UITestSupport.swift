@@ -75,6 +75,19 @@ enum UITestSupport {
             size: Overlay.defaultTextSize, in: &project.timeline
         )
 
+        // Only when asked for: a second title almost off the bottom edge,
+        // for Edit Doctor to find.
+        if arguments.contains("-uiTestEdgeTitle") {
+            let edgeID = try TimelineEditor.addOverlay(
+                .text(TextStyle(text: "Sale")), at: MediaTime(seconds: 3.5),
+                size: Overlay.defaultTextSize, in: &project.timeline
+            )
+            if var overlay = project.timeline.overlays.first(where: { $0.id == edgeID }) {
+                overlay.centerY = 0.97
+                try TimelineEditor.updateOverlay(overlay, in: &project.timeline)
+            }
+        }
+
         // A small picture in the top-right corner.
         let pictureURL = scratch.appendingPathComponent("Badge.png")
         try badgePNG().write(to: pictureURL)

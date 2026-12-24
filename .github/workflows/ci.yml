@@ -15,12 +15,29 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: macos-15
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v4
+      # v4, pinned to the commit so a moved tag cannot change what runs.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      # Private Studio tells the user the app has no code that sends
+      # anything anywhere. This keeps that true: the build stops if any
+      # networking API or web address appears in the app's source.
+      - name: Check that the app has no networking code
+        run: |
+          if grep -rnE "URLSession|NWConnection|NWPathMonitor|import Network|WKWebView|SFSafariViewController|CFNetwork|URLRequest|NSURLConnection|CFSocket|https?://" NirvaishStudio --include='*.swift'; then
+            echo "::error::Networking code or a web address was found in the app. Private Studio's statements would no longer be true."
+            exit 1
+          fi
+          echo "PRIVACY|networking code in the app|none found"
 
       - name: Show Xcode version
         run: |
@@ -286,14 +303,14 @@ jobs:
 
       - name: Keep the logs, screenshots and summary
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: test-artifacts
           path: test-artifacts
 
       - name: Keep the unsigned archive
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: unsigned-xcarchive
           path: NirvaishStudio-unsigned.xcarchive.zip

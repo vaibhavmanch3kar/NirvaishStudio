@@ -202,23 +202,30 @@ enum ExportService {
         }
     }
 
-    // MARK: Private
-
-    /// A rough guard, not a size prediction: the export is refused when free
-    /// space is below the combined size of the source files in use plus a
-    /// margin. The real output size depends on the encoder.
-    private static func checkStorage(project: Project, mediaDirectory: URL) throws {
+    /// The free space an export is asked to have, and what is free now (nil
+    /// when the phone does not say). Edit Doctor shows the same figures the
+    /// export goes by.
+    static func storageFigures(project: Project, mediaDirectory: URL) -> (needed: Int64, available: Int64?) {
         let usedMediaIDs = Set(project.timeline.clips.map(\.mediaID))
         var sourceBytes: Int64 = 0
         for item in project.media where usedMediaIDs.contains(item.id) {
             let url = mediaDirectory.appendingPathComponent(item.fileName)
             sourceBytes += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
         }
-        let needed = sourceBytes + 100 * 1_048_576
         let values = try? FileManager.default.temporaryDirectory.resourceValues(
             forKeys: [.volumeAvailableCapacityForImportantUsageKey]
         )
-        guard let available = values?.volumeAvailableCapacityForImportantUsage else { return }
+        return (sourceBytes + 100 * 1_048_576, values?.volumeAvailableCapacityForImportantUsage)
+    }
+
+    // MARK: Private
+
+    /// A rough guard, not a size prediction: the export is refused when free
+    /// space is below the combined size of the source files in use plus a
+    /// margin. The real output size depends on the encoder.
+    private static func checkStorage(project: Project, mediaDirectory: URL) throws {
+        let (needed, free) = storageFigures(project: project, mediaDirectory: mediaDirectory)
+        guard let available = free else { return }
         if available < needed {
             throw ExportError.insufficientStorage(
                 neededMB: Int(needed / 1_048_576),

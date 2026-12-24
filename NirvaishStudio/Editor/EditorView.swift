@@ -53,6 +53,7 @@ struct EditorView: View {
     @State private var filePickerKind = ImportKind.video
     @State private var pickedItems: [PhotosPickerItem] = []
     @State private var showExport = false
+    @State private var showDoctor = false
     @State private var editingOverlay: Overlay?
     @State private var editingClip: Clip?
     @State private var editingJoin: JoinTarget?
@@ -126,6 +127,9 @@ struct EditorView: View {
         .toolbar(usesWorkspace ? .hidden : .visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                doctorButton
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Button("Export") {
                     model.pause()
                     showExport = true
@@ -168,6 +172,10 @@ struct EditorView: View {
         }
         .sheet(isPresented: $showExport) {
             ExportSheet(project: model.project, mediaDirectory: model.mediaDirectory)
+                .studioSheet()
+        }
+        .sheet(isPresented: $showDoctor) {
+            EditDoctorSheet(model: model)
                 .studioSheet()
         }
         .sheet(item: $editingOverlay) { overlay in
@@ -315,6 +323,7 @@ struct EditorView: View {
                 }
                 Spacer(minLength: 0)
                 guideMenu
+                doctorButton
                 Button("Export") {
                     model.pause()
                     showExport = true
@@ -474,6 +483,22 @@ struct EditorView: View {
             .lineLimit(1)
             .fixedSize()
             .accessibilityIdentifier("editor.recording")
+    }
+
+    /// Opens Edit Doctor, which looks the project over before an export.
+    private var doctorButton: some View {
+        Button {
+            model.pause()
+            showDoctor = true
+        } label: {
+            Image(systemName: "stethoscope")
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .disabled(!hasClips || model.isRecordingVoice)
+        .accessibilityLabel("Edit Doctor")
+        .accessibilityHint("Checks the project for problems before you export")
+        .accessibilityIdentifier("editor.doctor")
     }
 
     private var guideMenu: some View {

@@ -16,8 +16,17 @@ test-artifacts-build.log
 
 # Secrets and signing material must never be committed
 *.p12
+*.p8
+AuthKey_*
+*.cer
+*.pem
+*.key
 *.mobileprovision
 *.env
+.env*
+ExportOptions.plist
+*.ipa
+*.xcarchive
 
 # The assembled release folder holds builds and videos; it is published as a GitHub release instead
 NirvaishStudio_Release/

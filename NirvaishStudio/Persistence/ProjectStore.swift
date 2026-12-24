@@ -169,7 +169,12 @@ final class ProjectStore {
         } catch {
             throw ProjectStoreError.unreadable(error.localizedDescription)
         }
-        return try ProjectMigrator.decode(data, decoder: decoder)
+        var project = try ProjectMigrator.decode(data, decoder: decoder)
+        // The folder decides which project this is. A file that names
+        // another id (a copy that was interrupted) must never make an edit
+        // or a delete land on that other project.
+        project.id = id
+        return project
     }
 
     /// Writes the project file atomically, so a crash mid-save leaves the
@@ -197,15 +202,86 @@ final class ProjectStore {
     @discardableResult
     func duplicate(id: UUID) throws -> Project {
         var copy = try load(id: id)
-        let newID = UUID()
-        try fileManager.copyItem(at: directory(for: id), to: directory(for: newID))
-        copy.id = newID
         copy.name = Self.cleanName(copy.name + " copy")
-        copy.createdAt = Date()
-        copy.modifiedAt = Date()
-        try save(copy)
+        return try writeCopy(of: id, as: copy)
+    }
+
+    /// Copies a project's folder under a new id and saves `project` into it.
+    /// If anything fails, the half-made folder is removed, so no second
+    /// folder is ever left holding the original's file.
+    @discardableResult
+    func writeCopy(of id: UUID, as project: Project) throws -> Project {
+        var copy = project
+        let newID = UUID()
+        let folder = directory(for: newID)
+        do {
+            try fileManager.copyItem(at: directory(for: id), to: folder)
+            copy.id = newID
+            copy.createdAt = Date()
+            copy.modifiedAt = Date()
+            try save(copy)
+        } catch {
+            try? fileManager.removeItem(at: folder)
+            summaries.removeAll { $0.id == newID }
+            throw error
+        }
         thumbnailVersion += 1
         return copy
+    }
+
+    /// Copies a project's file to `project.backup.json` in its folder,
+    /// replacing an earlier backup. Used before a repaired project is saved
+    /// over the file it was read from.
+    func keepBackup(of id: UUID) {
+        let source = projectFileURL(for: id)
+        let backup = directory(for: id).appendingPathComponent("project.backup.json")
+        guard fileManager.fileExists(atPath: source.path) else { return }
+        try? fileManager.removeItem(at: backup)
+        try? fileManager.copyItem(at: source, to: backup)
+    }
+
+    /// Makes a separate project for another platform out of this one. The
+    /// original is only read.
+    @discardableResult
+    func makeVersion(of id: UUID, for preset: CreatorPreset, framing: VariantFraming) throws -> Project {
+        let original = try load(id: id)
+        var version = ProjectVariant.make(from: original, for: preset, framing: framing)
+        version.name = Self.cleanName(version.name)
+        return try writeCopy(of: id, as: version)
+    }
+
+    /// Folders whose project file cannot be read.
+    func unreadableFolders() -> [URL] {
+        let folders = (try? fileManager.contentsOfDirectory(at: rootURL, includingPropertiesForKeys: nil)) ?? []
+        return folders.filter { folder in
+            guard let id = UUID(uuidString: folder.lastPathComponent),
+                  fileManager.fileExists(atPath: projectFileURL(for: id).path) else { return false }
+            return (try? load(id: id)) == nil
+        }
+    }
+
+    /// Removes the projects that cannot be read, with their media. Returns
+    /// how many were removed.
+    @discardableResult
+    func deleteUnreadable() -> Int {
+        var removed = 0
+        for folder in unreadableFolders() where (try? fileManager.removeItem(at: folder)) != nil {
+            removed += 1
+        }
+        refresh()
+        return removed
+    }
+
+    /// Bytes used by every project, media included.
+    func projectsSizeBytes() -> Int64 {
+        guard let walker = fileManager.enumerator(at: rootURL, includingPropertiesForKeys: [.fileSizeKey]) else {
+            return 0
+        }
+        var total: Int64 = 0
+        for case let url as URL in walker {
+            total += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+        return total
     }
 
     func delete(id: UUID) throws {
