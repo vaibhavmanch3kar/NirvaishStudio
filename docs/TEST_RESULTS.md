@@ -31,7 +31,8 @@ The simulators run in light mode, so every editor screenshot of this run shows t
 - The one failure: `LayoutTests.testPanZoomPanelInPortraitAndLandscape` on the large iPhone, in landscape. The test tapped "More" and the extra controls did not open (the button still read "Show the extra controls"). The same commit passed when run again. The cause was not found; it is listed in KNOWN_ISSUES as an unexplained intermittent failure, and the test was not changed.
 - Attempts 2 to 4 were runs to which GitHub assigned no Mac; no step ran in them.
 - Accessibility check: 143 remarks, up from 104 in the dark editor. Most are text contrast on grey secondary labels over light panels.
-- Not covered: a real iPhone, the dark editor after this change, outdoor readability.
+- Signed build 1.0.0 (6) was uploaded to TestFlight on 23 December 2026 (run 51374386164, "Upload succeeded"). The owner installed it and reported the editor is light on their iPhone.
+- Not covered: measurements on a real iPhone, the dark editor after this change, outdoor readability.
 
 ## Pan & Zoom (23 December 2026, run 51257331903)
 

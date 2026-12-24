@@ -18,4 +18,4 @@ Last updated 23 December 2026. The full list of limitations is in `docs/STATUS.m
 13. The preview may flash when an edit changes the clip structure.
 14. The app icon is a placeholder drawing.
 15. On run 51323484528 the Pan & Zoom layout test failed once on the iPhone 17 Pro Max simulator in landscape: a tap on "More" did not open the extra controls. The same code passed on the next full run and on the other phone sizes. Not explained; whether a tap there can be missed on a real phone is unknown.
-16. The light editor has only been seen in simulator screenshots, and the dark editor was not re-checked after the change.
+16. Light editor: the owner installed build 1.0.0 (6) from TestFlight and reported on 24 December 2026 that the editor is now light on their iPhone. That is one report on one phone; readability outdoors and of the smaller grey labels was not checked. The dark editor was not re-checked after the change.
