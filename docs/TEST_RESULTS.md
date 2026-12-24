@@ -59,6 +59,10 @@ How long Edit Doctor takes to read real video files on an iPhone has not been me
 
 141 remarks (138 in run 51502275597). Contrast 42, text that stops growing 37, text clipped 17, hit region 6, element detection 3, description 1. The three extra are contrast remarks on the Settings screen, which has new rows. The Edit Doctor, Versions, Private Studio and privacy policy screens are **not** yet in the automated check.
 
+### On a real iPhone
+
+The owner installed build 1.0.0 (8) and reported on 24 December 2026: "Edit Doctor works on my iPhone". No measurements or details were given. Nothing else in this round has been tried on a phone.
+
 ### Not tested in this round
 
 - Anything on a real iPhone.

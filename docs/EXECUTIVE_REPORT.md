@@ -10,7 +10,7 @@ Nothing found in the code blocks a release. What blocks it is outside the code:
 
 | # | Blocker | Who |
 |---|---|---|
-| 1 | The three new features have run only in a simulator. Nobody has used them on an iPhone, and Edit Doctor's limits have never met real footage | Owner, with `docs/IPHONE_TEST_CHECKLIST.md` |
+| 1 | Of the three new features only Edit Doctor has been reported working on an iPhone (the owner, build 8, no detail yet). MultiPublish, Private Studio and the export check are untried there, and how often Edit Doctor's "dark" and "out of focus" notes are wrong on real footage is unknown | Owner, with `docs/IPHONE_TEST_CHECKLIST.md` |
 | 2 | No privacy policy web address and no support address. The App Store requires both | Owner |
 | 3 | No App Store screenshots. The simulator pictures show flat test colours | Owner, on the iPhone, with real footage |
 | 4 | The privacy policy and terms are drafts a lawyer has not read | Legal review |
@@ -47,7 +47,7 @@ Not blockers, but decide before release: the price, the placeholder icon, whethe
 |---|---|---|
 | 1.0.0 (6) | Light and dark editor | On TestFlight; the owner confirmed it on their iPhone |
 | 1.0.0 (7) | Darker grey labels | On TestFlight (run 51510871369) |
-| 1.0.0 (8) | Everything in this report | Uploaded to TestFlight by run 51552365399 from commit 5ea5c09 ("Upload succeeded"). Not yet installed by anyone |
+| 1.0.0 (8) | Everything in this report | Uploaded to TestFlight by run 51552365399 from commit 5ea5c09. The owner installed it and reported on 24 December 2026 that Edit Doctor works on their iPhone; the other new features have not been reported on |
 
 ## What was not done, and why
 
