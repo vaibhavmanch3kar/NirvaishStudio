@@ -77,7 +77,7 @@ First release.
 
 No login is needed. All features work offline. Captions are offered only in languages the device recognises without a server; if the device has none, the caption screen says so.
 
-In App Store Connect since 24 December 2026: the description and keywords above (saved on the 1.0 version page, read back after a reload), the privacy policy and support addresses, the privacy label, the promotional text above and the copyright line "2026 Vaibhav Manchekar". Still empty there: the build, review contact details, age rating, price.
+In App Store Connect since 24 December 2026: the description and keywords above (saved on the 1.0 version page, read back after a reload), the privacy policy and support addresses, the privacy label, the promotional text above the copyright line "2026 Vaibhav Manchekar", build 1.0.0 (8) attached to version 1.0, and the age rating (Apple's result: 4+ in 172 countries or regions, with its own labels for Brazil, Korea and Vietnam). Still empty there: review contact details, price. Nothing has been submitted for review.
 
 ## Needed before the listing can be submitted
 
@@ -86,7 +86,7 @@ In App Store Connect since 24 December 2026: the description and keywords above 
 | Privacy policy web address | https://vaibhavmanchekar.com/nirvaish-studio/privacy (live since 24 December 2026; answered 200 when checked) |
 | Support web address | https://vaibhavmanchekar.com/nirvaish-studio/support (live since 24 December 2026). Contact is through the site's form, which was switched on when checked |
 | Screenshots, 6.9-inch iPhone (1320 x 2868 or 1290 x 2796) | Five screenshots from the owner's iPhone (taken at 1170 x 2532, resized to 1179 x 2556, the size the page accepts) uploaded on 24 December 2026: editor, Edit Doctor, export, new-project shapes, new-project presets. Only the editor one shows footage; none shows MultiPublish or Private Studio |
-| Age rating answers | Drafted in `docs/legal/APP_STORE_PRIVACY_ANSWERS.md`; expected 4+ |
+| Age rating answers | Entered 24 December 2026 as drafted in `docs/legal/APP_STORE_PRIVACY_ANSWERS.md`: No or None to every question, no override, not Made for Kids. Result 4+ |
 | App Privacy answers | "Data Not Collected", published by the owner on 24 December 2026 |
 | EU trader status | Owner's decision; see `docs/COMPLIANCE_RESEARCH.md` |
 | Price | Not decided |
