@@ -61,7 +61,7 @@ How long Edit Doctor takes to read real video files on an iPhone has not been me
 
 ### On a real iPhone
 
-The owner installed build 1.0.0 (8) and reported on 24 December 2026: "Edit Doctor works on my iPhone". No measurements or details were given. Nothing else in this round has been tried on a phone.
+The owner installed build 1.0.0 (8) and reported on 24 December 2026: "Edit Doctor works on my iPhone". Later the same day: "everything else working as expected", and, after checking the versions, "MultiPublish works on my iPhone". No measurements or details were given.
 
 ### Not tested in this round
 
