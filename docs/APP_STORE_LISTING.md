@@ -77,7 +77,7 @@ First release.
 
 No login is needed. All features work offline. Captions are offered only in languages the device recognises without a server; if the device has none, the caption screen says so.
 
-In App Store Connect since 24 December 2026: the description and keywords above (saved on the 1.0 version page, read back after a reload), the privacy policy and support addresses, and the privacy label. Still empty there: promotional text, copyright, the build, review contact details, age rating, price.
+In App Store Connect since 24 December 2026: the description and keywords above (saved on the 1.0 version page, read back after a reload), the privacy policy and support addresses, the privacy label, the promotional text above and the copyright line "2026 Vaibhav Manchekar". Still empty there: the build, review contact details, age rating, price.
 
 ## Needed before the listing can be submitted
 
@@ -91,7 +91,7 @@ In App Store Connect since 24 December 2026: the description and keywords above 
 | EU trader status | Owner's decision; see `docs/COMPLIANCE_RESEARCH.md` |
 | Price | Not decided |
 | App icon | Placeholder drawing; decide whether to keep it |
-| Copyright line | Needs the publisher's name |
+| Copyright line | "2026 Vaibhav Manchekar" (the account holder's name), entered 24 December 2026; change it if the app is to be published under a brand name |
 
 ## Not yet decided
 
