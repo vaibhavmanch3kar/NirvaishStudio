@@ -42,7 +42,7 @@ Not requested: camera, photo library reading (the system picker is used), locati
 | Age rating questionnaire | "None" to every content and capability question | No web access, no user content shared in the app, no messaging, no advertising. Entered in App Store Connect on 24 December 2026; Apple's result is 4+. "Social Media Disabled for Users Under 13" is answered No because the app has no social media at all; "Parental Controls" and "Age Assurance" are No because the app has neither |
 | Sign-in / demo account for review | None needed | The app has no login |
 | Content rights | The app ships no third-party content. Answered "No" in App Store Connect on 24 December 2026 | See `THIRD_PARTY_NOTICES.md` |
-| EU Digital Services Act trader status | **Owner's decision** | See `docs/COMPLIANCE_RESEARCH.md` section 3. A trader's address, phone and email are shown publicly in the EU |
+| EU Digital Services Act trader status | **Non-trader**, declared by the owner on 24 December 2026 | See `docs/COMPLIANCE_RESEARCH.md` section 3. A trader's address, phone and email are shown publicly in the EU |
 | Made for Kids | No | General audience |
 
 ## Review notes to paste

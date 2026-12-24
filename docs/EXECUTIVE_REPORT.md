@@ -14,7 +14,7 @@ Nothing found in the code blocks a release. What blocks it is outside the code:
 | 2 | Cleared on 24 December 2026. Privacy policy: https://vaibhavmanchekar.com/nirvaish-studio/privacy. Support: https://vaibhavmanchekar.com/nirvaish-studio/support. Both are on the owner's site and both addresses were entered and saved in App Store Connect on 24 December 2026 (read back after a reload). The owner published the privacy label "Data Not Collected" the same day, and the description, keywords and five iPhone screenshots are on the 1.0 version page; nothing has been submitted for review | Owner |
 | 3 | No App Store screenshots. The simulator pictures show flat test colours | Owner, on the iPhone, with real footage |
 | 4 | The privacy policy and terms are drafts a lawyer has not read | Legal review |
-| 5 | EU trader status is not declared (without it the app is not offered in the EU) | Owner's decision |
+| 5 | Cleared on 24 December 2026. The owner declared non-trader under the EU Digital Services Act; App Store Connect shows the regulation as Active for 27 countries or regions and no contact details are shown publicly. To be redone if the app ever charges. Whether non-trader is the right reading stays on the lawyer's list | Owner |
 | 6 | The upload key has the Admin role and is not behind an approval gate | Owner, on GitHub and App Store Connect |
 
 Not blockers, but decide before release (the price is decided: free, set in App Store Connect on 24 December 2026): the placeholder icon, whether the public repository should carry a licence, and whether to remove a personal name from one document's properties.
@@ -74,7 +74,7 @@ Not blockers, but decide before release (the price is decided: free, set in App 
 3. Publish the privacy policy and a support page; give the two addresses.
 4. Make App Store screenshots on the iPhone with real footage.
 5. On GitHub: put the three Apple values in an Environment with a required reviewer. In App Store Connect: try an App Manager key again.
-6. Decide icon, EU trader status, repository licence (price decided: free).
+6. Decide icon, repository licence (price decided: free; EU status declared: non-trader).
 7. Take the legal questions to a lawyer.
 
 ## Where things are
