@@ -4,7 +4,9 @@
 
 ## Recommendation
 
-**NO-GO for the App Store today. GO for testing on your iPhone with build 1.0.0 (8).**
+**Submitted for review by the owner on 25 December 2026 (version 1.0, build 9; status "Waiting for Review"; manual release).** The recommendation in this report was not to submit until the blockers below were cleared; the owner decided to submit with the lawyer review, the editor screenshot showing a child, and the Admin upload key still open. They remain open and should be settled before the release button is pressed.
+
+The verdict written on 24 December 2026 was: **NO-GO for the App Store today. GO for testing on your iPhone with build 1.0.0 (8).**
 
 Nothing found in the code blocks a release. What blocks it is outside the code:
 
