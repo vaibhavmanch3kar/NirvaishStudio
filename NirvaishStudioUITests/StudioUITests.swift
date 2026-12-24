@@ -1037,7 +1037,8 @@ final class AccessibilityAuditTests: StudioUITestCase {
         // the event was sent and the sheet never opened, while the tests
         // that open this sheet without an audit before them all passed. This
         // test reports on accessibility; opening the sheet is tested in
-        // NewProjectTests. So the tap is sent once more if nothing opened.
+        // LayoutTests and EditorFlowTests. So the tap is sent once more if
+        // nothing opened.
         element("home.newProject").tap()
         if !element("newProject.create").waitForExistence(timeout: 5) {
             print("A11Y|home|note|the first tap after the audit opened nothing; tapped again|")

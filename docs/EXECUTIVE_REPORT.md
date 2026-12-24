@@ -48,6 +48,7 @@ Not blockers, but decide before release (the price is decided: free, set in App 
 | 1.0.0 (6) | Light and dark editor | On TestFlight; the owner confirmed it on their iPhone |
 | 1.0.0 (7) | Darker grey labels | On TestFlight (run 51510871369) |
 | 1.0.0 (8) | Everything in this report | Uploaded to TestFlight by run 51552365399 from commit 5ea5c09. The owner installed it and reported on 24 December 2026 that Edit Doctor, MultiPublish and everything else in it work on their iPhone |
+| 1.0.0 (9) | Build 8 plus: the in-app privacy text brought into step with the published policy, a redrawn icon, no change to how any tool behaves | Uploaded to TestFlight on 24 December 2026 by run 51641573190 (second attempt; the first found no free GitHub machine) from commit 5418d2d, after run 51631319039 passed 311 unit tests, 27 on-screen tests, 3 Pan & Zoom tests and the layout tests. The run before it, 51623254296, failed one on-screen test (the accessibility report lost a tap after an audit); the test now sends the tap again, which the passing run did not need. Not yet installed by the owner; build 8 is still the one attached to the App Store version |
 
 ## What was not done, and why
 

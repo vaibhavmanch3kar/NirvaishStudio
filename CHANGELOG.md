@@ -5,6 +5,7 @@
 Written in five phases on 21 December 2026. Nothing has been published.
 
 ### Build 9 (24 December 2026)
+Uploaded to TestFlight by run 51641573190 from commit 5418d2d.
 - The privacy policy inside the app now matches the published one: it names the publisher, says the camera, location, contacts and tracking are never asked for, and says what happens to a message sent through the support page.
 - New app icon in the app's own colours.
 - Edit Doctor's focus limit was tried on real video and left as it was; its behaviour is unchanged.
