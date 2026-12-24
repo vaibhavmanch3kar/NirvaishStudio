@@ -53,7 +53,7 @@ SOUND
 SHAPES AND EXPORT
 - 9:16, 16:9, 1:1 and 4:5
 - Presets for reels, shorts, stories and more, with guide lines
-- Export up to 4K, in H.264 or HEVC
+- Export in H.264 or HEVC
 - Save to Photos or share
 
 PRIVATE
@@ -65,7 +65,7 @@ Instagram, YouTube and WhatsApp are trademarks of their owners. Nirvaish Studio 
 
 **Keywords**
 
-video editor, reels, shorts, trim, split, green screen, captions, voice over, marathi, offline
+video editor,vertical video,trim,split,green screen,captions,voice over,marathi,hindi,offline
 
 (Check the 100-character limit in App Store Connect. Apple's rules do not allow other companies' trademarks as keywords; "reels" and "shorts" are ordinary words but are also product names, so consider replacing them with "vertical video".)
 
@@ -77,15 +77,17 @@ First release.
 
 No login is needed. All features work offline. Captions are offered only in languages the device recognises without a server; if the device has none, the caption screen says so.
 
+In App Store Connect since 24 December 2026: the description and keywords above (saved on the 1.0 version page, read back after a reload), the privacy policy and support addresses, and the privacy label. Still empty there: promotional text, copyright, the build, review contact details, age rating, price.
+
 ## Needed before the listing can be submitted
 
 | Item | Standing |
 |---|---|
 | Privacy policy web address | https://vaibhavmanchekar.com/nirvaish-studio/privacy (live since 24 December 2026; answered 200 when checked) |
 | Support web address | https://vaibhavmanchekar.com/nirvaish-studio/support (live since 24 December 2026). Contact is through the site's form, which was switched on when checked |
-| Screenshots, 6.9-inch iPhone (1320 x 2868 or 1290 x 2796) | **Missing.** The simulator pictures show flat test colours and are not fit for a listing; make them from real footage on the iPhone |
+| Screenshots, 6.9-inch iPhone (1320 x 2868 or 1290 x 2796) | Five screenshots from the owner's iPhone (taken at 1170 x 2532, resized to 1179 x 2556, the size the page accepts) uploaded on 24 December 2026: editor, Edit Doctor, export, new-project shapes, new-project presets. Only the editor one shows footage; none shows MultiPublish or Private Studio |
 | Age rating answers | Drafted in `docs/legal/APP_STORE_PRIVACY_ANSWERS.md`; expected 4+ |
-| App Privacy answers | Drafted there: "Data Not Collected" |
+| App Privacy answers | "Data Not Collected", published by the owner on 24 December 2026 |
 | EU trader status | Owner's decision; see `docs/COMPLIANCE_RESEARCH.md` |
 | Price | Not decided |
 | App icon | Placeholder drawing; decide whether to keep it |
