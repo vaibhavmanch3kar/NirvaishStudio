@@ -44,6 +44,8 @@ Not requested: camera, photo library reading (the system picker is used), locati
 | Content rights | The app ships no third-party content. Answered "No" in App Store Connect on 24 December 2026 | See `THIRD_PARTY_NOTICES.md` |
 | EU Digital Services Act trader status | **Non-trader**, declared by the owner on 24 December 2026 | See `docs/COMPLIANCE_RESEARCH.md` section 3. A trader's address, phone and email are shown publicly in the EU |
 | Made for Kids | No | General audience |
+| China mainland: Security Assessment | No, answered 24 December 2026 | No messaging; no distribution of AI-generated content |
+| China mainland: AI Generated or Synthetic Content | No, answered 24 December 2026 | No generative AI. Captions are speech-to-text by the iOS recogniser; not checked with a lawyer |
 
 ## Review notes to paste
 
