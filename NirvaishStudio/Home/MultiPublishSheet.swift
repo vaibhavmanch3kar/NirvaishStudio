@@ -44,6 +44,8 @@ struct MultiPublishSheet: View {
                     Section {
                         ForEach(made, id: \.self) { name in
                             Label(name, systemImage: "checkmark.circle.fill")
+                                // One element for VoiceOver, not an icon and a text.
+                                .accessibilityElement(children: .combine)
                                 .accessibilityIdentifier("multipublish.made")
                         }
                     } header: {
