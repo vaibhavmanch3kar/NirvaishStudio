@@ -4,6 +4,15 @@
 
 Written in five phases on 21 December 2026. Nothing has been published.
 
+### Edit Doctor, MultiPublish, Private Studio and the release review (24 December 2026)
+- **Edit Doctor** (stethoscope button in the editor) looks the project over before export: missing files, too little free storage, titles outside the safe area, pictures that leave bars, black or dark clips, a clip that may be out of focus, and sound that is missing, cut off, silent, paused or uneven. "Show me" goes to the item. Three fixes (move a title inside, fill the frame, brighten) are each one step that Undo takes back.
+- After an export, the sheet says whether the finished file has the size, length, frame rate and sound that were asked for.
+- **Versions for other platforms** (hold a project on the home screen) makes separate projects for YouTube, Shorts, Reels, WhatsApp Status, square and portrait posts. The original is not changed.
+- **Private Studio** (Settings) shows where your work is kept, the two ways a video leaves the app, what iOS currently allows the app to use, and the room used. The privacy policy can be read in the app.
+- Settings can remove projects that can no longer be read.
+- From the security review: a copied project can no longer share an id with its original; file names inside a project file are checked; absurd times in a damaged file no longer crash the app; leftover working files are cleared at launch; the build fails if networking code is added to the app; the build workflows are read-only and pinned to exact versions.
+- Grey labels were darkened for contrast (TestFlight build 7).
+
 ### Editor follows the phone's light or dark setting (23 December 2026)
 - The editor was always dark, whatever the phone or the app's Appearance setting said, so it turned black after the light first screens. Its backgrounds, panels, tool rows, timeline, icons and labels now have a light and a dark colour and follow the same setting as the project list.
 - The area behind the video stays black, and clips keep their own colours with white labels.

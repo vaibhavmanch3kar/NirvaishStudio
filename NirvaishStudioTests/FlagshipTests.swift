@@ -606,3 +606,75 @@ final class ProjectExaminerTests: XCTestCase {
         XCTAssertEqual(ProjectDoctor.examine(project, facts: after).first?.kind, .missingMedia)
     }
 }
+
+/// A project far larger than a person is likely to make, put through the
+/// new features. The timings are printed as "PERF|" lines; they come from a
+/// simulator on a shared build machine and say nothing about an iPhone.
+@MainActor
+final class FlagshipStressTests: XCTestCase {
+    func testThreeHundredClipsAndSixtyTitles() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("stress-tests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = ProjectStore(rootURL: root)
+
+        var project = try store.create(name: "Stress", canvas: .landscape16x9, frameRate: 30)
+        let items = (0..<300).map { _ in makeMedia(1920, 1080, seconds: 2) }
+        project.media = items
+        for item in items {
+            try TimelineEditor.append(TimelineEditor.makeClip(for: item), to: &project.timeline)
+        }
+        for index in 0..<60 {
+            _ = try TimelineEditor.addOverlay(
+                .text(TextStyle(text: "Title \(index)")), at: MediaTime(seconds: Double(index) * 9),
+                size: Overlay.defaultTextSize, in: &project.timeline
+            )
+            project.timeline.overlays[index].centerY = index.isMultiple(of: 2) ? 0.5 : 0.98
+        }
+        var facts = DoctorFacts()
+        for (index, clip) in project.timeline.clips.enumerated() {
+            let level: Float = index.isMultiple(of: 7) ? 0.02 : 0.25
+            facts.clips[clip.id] = ClipMeasure(
+                frames: [sharpFrame, sharpFrame, sharpFrame],
+                sound: SoundMeasure(levels: [Float](repeating: level, count: 200))
+            )
+        }
+
+        var start = Date()
+        let findings = ProjectDoctor.examine(project, facts: facts)
+        print(String(format: "PERF|Edit Doctor rules over 300 clips and 60 titles|%.3f|milliseconds", Date().timeIntervalSince(start) * 1_000))
+        // Thirty titles sit outside the safe area, and each is found once.
+        XCTAssertEqual(findings.filter { $0.kind == .textOutsideSafeArea }.count, 30)
+        XCTAssertEqual(Set(findings.map(\.id)).count, findings.count, "two findings share an id")
+
+        // Every fix offered can be applied, and afterwards none is offered again.
+        var timeline = project.timeline
+        for finding in findings {
+            if let fix = finding.fix { try ProjectDoctor.apply(fix, to: project, in: &timeline) }
+        }
+        project.timeline = timeline
+        XCTAssertFalse(ProjectDoctor.examine(project, facts: facts).contains { $0.kind == .textOutsideSafeArea })
+        XCTAssertEqual(project.timeline.clips.count, 300)
+
+        start = Date()
+        try store.save(project)
+        print(String(format: "PERF|saving a project of 300 clips and 60 titles|%.3f|milliseconds", Date().timeIntervalSince(start) * 1_000))
+
+        start = Date()
+        let presets = ProjectVariant.targets
+        for preset in presets {
+            let version = try store.makeVersion(of: project.id, for: preset, framing: .fill)
+            XCTAssertEqual(version.timeline.clips.count, 300)
+            XCTAssertEqual(version.timeline.overlays.count, 60)
+            XCTAssertEqual(version.timeline.duration, project.timeline.duration)
+        }
+        print(String(format: "PERF|making %d versions of a project of 300 clips (no media files)|%.3f|milliseconds", presets.count, Date().timeIntervalSince(start) * 1_000))
+
+        start = Date()
+        let reopened = ProjectStore(rootURL: root)
+        print(String(format: "PERF|listing %d projects of 300 clips at launch|%.3f|milliseconds", presets.count + 1, Date().timeIntervalSince(start) * 1_000))
+        XCTAssertEqual(reopened.summaries.count, presets.count + 1)
+        XCTAssertEqual(reopened.unreadableCount, 0)
+        XCTAssertEqual(try reopened.load(id: project.id).timeline, project.timeline)
+    }
+}

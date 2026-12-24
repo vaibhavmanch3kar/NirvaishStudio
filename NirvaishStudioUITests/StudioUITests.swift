@@ -938,7 +938,11 @@ final class FlagshipUITests: StudioUITestCase {
         menuItem.tap()
 
         let make = require("multipublish.make")
-        XCTAssertFalse(make.isEnabled, "nothing is chosen yet")
+        // With nothing chosen, Make must do nothing. This is checked by
+        // tapping it: XCTest reported this dimmed toolbar button as enabled
+        // (run 51512783172), as it does for the editor's Export button.
+        make.tap()
+        XCTAssertFalse(element("multipublish.made").waitForExistence(timeout: 2), "a version was made with nothing chosen")
         require("multipublish.target.reels").tap()
         require("multipublish.target.square").tap()
         XCTAssertTrue(make.isEnabled)

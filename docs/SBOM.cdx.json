@@ -1,0 +1,356 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-24T00:00:00Z",
+    "component": {
+      "type": "application",
+      "bom-ref": "app",
+      "name": "Nirvaish Studio",
+      "version": "1.0.0",
+      "description": "iPhone video editor. Bundle id com.nirvaish.studio. iOS 18.0 or later."
+    },
+    "properties": [
+      {
+        "name": "third-party runtime dependencies",
+        "value": "none"
+      },
+      {
+        "name": "package managers in use",
+        "value": "none (no Swift packages, CocoaPods or Carthage)"
+      },
+      {
+        "name": "how this list was made",
+        "value": "by hand from the import statements in the app's source and the workflow files, 24 December 2026"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "framework",
+      "bom-ref": "apple:Foundation",
+      "name": "Foundation",
+      "supplier": {
+        "name": "Apple Inc."
+      },
+      "description": "System framework, part of iOS. Not shipped inside the app.",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apple Developer Program License Agreement and Xcode / Apple SDKs Agreement"
+          }
+        }
+      ],
+      "scope": "required"
+    },
+    {
+      "type": "framework",
+      "bom-ref": "apple:SwiftUI",
+      "name": "SwiftUI",
+      "supplier": {
+        "name": "Apple Inc."
+      },
+      "description": "System framework, part of iOS. Not shipped inside the app.",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apple Developer Program License Agreement and Xcode / Apple SDKs Agreement"
+          }
+        }
+      ],
+      "scope": "required"
+    },
+    {
+      "type": "framework",
+      "bom-ref": "apple:AVFoundation",
+      "name": "AVFoundation",
+      "supplier": {
+        "name": "Apple Inc."
+      },
+      "description": "System framework, part of iOS. Not shipped inside the app.",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apple Developer Program License Agreement and Xcode / Apple SDKs Agreement"
+          }
+        }
+      ],
+      "scope": "required"
+    },
+    {
+      "type": "framework",
+      "bom-ref": "apple:UIKit",
+      "name": "UIKit",
+      "supplier": {
+        "name": "Apple Inc."
+      },
+      "description": "System framework, part of iOS. Not shipped inside the app.",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apple Developer Program License Agreement and Xcode / Apple SDKs Agreement"
+          }
+        }
+      ],
+      "scope": "required"
+    },
+    {
+      "type": "framework",
+      "bom-ref": "apple:CoreGraphics",
+      "name": "CoreGraphics",
+      "supplier": {
+        "name": "Apple Inc."
+      },
+      "description": "System framework, part of iOS. Not shipped inside the app.",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apple Developer Program License Agreement and Xcode / Apple SDKs Agreement"
+          }
+        }
+      ],
+      "scope": "required"
+    },
+    {
+      "type": "framework",
+      "bom-ref": "apple:UniformTypeIdentifiers",
+      "name": "UniformTypeIdentifiers",
+      "supplier": {
+        "name": "Apple Inc."
+      },
+      "description": "System framework, part of iOS. Not shipped inside the app.",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apple Developer Program License Agreement and Xcode / Apple SDKs Agreement"
+          }
+        }
+      ],
+      "scope": "required"
+    },
+    {
+      "type": "framework",
+      "bom-ref": "apple:Observation",
+      "name": "Observation",
+      "supplier": {
+        "name": "Apple Inc."
+      },
+      "description": "System framework, part of iOS. Not shipped inside the app.",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apple Developer Program License Agreement and Xcode / Apple SDKs Agreement"
+          }
+        }
+      ],
+      "scope": "required"
+    },
+    {
+      "type": "framework",
+      "bom-ref": "apple:ImageIO",
+      "name": "ImageIO",
+      "supplier": {
+        "name": "Apple Inc."
+      },
+      "description": "System framework, part of iOS. Not shipped inside the app.",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apple Developer Program License Agreement and Xcode / Apple SDKs Agreement"
+          }
+        }
+      ],
+      "scope": "required"
+    },
+    {
+      "type": "framework",
+      "bom-ref": "apple:CoreImage",
+      "name": "CoreImage",
+      "supplier": {
+        "name": "Apple Inc."
+      },
+      "description": "System framework, part of iOS. Not shipped inside the app.",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apple Developer Program License Agreement and Xcode / Apple SDKs Agreement"
+          }
+        }
+      ],
+      "scope": "required"
+    },
+    {
+      "type": "framework",
+      "bom-ref": "apple:Speech",
+      "name": "Speech",
+      "supplier": {
+        "name": "Apple Inc."
+      },
+      "description": "System framework, part of iOS. Not shipped inside the app.",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apple Developer Program License Agreement and Xcode / Apple SDKs Agreement"
+          }
+        }
+      ],
+      "scope": "required"
+    },
+    {
+      "type": "framework",
+      "bom-ref": "apple:PhotosUI",
+      "name": "PhotosUI",
+      "supplier": {
+        "name": "Apple Inc."
+      },
+      "description": "System framework, part of iOS. Not shipped inside the app.",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apple Developer Program License Agreement and Xcode / Apple SDKs Agreement"
+          }
+        }
+      ],
+      "scope": "required"
+    },
+    {
+      "type": "framework",
+      "bom-ref": "apple:Photos",
+      "name": "Photos",
+      "supplier": {
+        "name": "Apple Inc."
+      },
+      "description": "System framework, part of iOS. Not shipped inside the app.",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apple Developer Program License Agreement and Xcode / Apple SDKs Agreement"
+          }
+        }
+      ],
+      "scope": "required"
+    },
+    {
+      "type": "framework",
+      "bom-ref": "apple:Metal",
+      "name": "Metal",
+      "supplier": {
+        "name": "Apple Inc."
+      },
+      "description": "System framework, part of iOS. Not shipped inside the app.",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apple Developer Program License Agreement and Xcode / Apple SDKs Agreement"
+          }
+        }
+      ],
+      "scope": "required"
+    },
+    {
+      "type": "framework",
+      "bom-ref": "apple:CoreVideo",
+      "name": "CoreVideo",
+      "supplier": {
+        "name": "Apple Inc."
+      },
+      "description": "System framework, part of iOS. Not shipped inside the app.",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apple Developer Program License Agreement and Xcode / Apple SDKs Agreement"
+          }
+        }
+      ],
+      "scope": "required"
+    },
+    {
+      "type": "framework",
+      "bom-ref": "apple:CoreTransferable",
+      "name": "CoreTransferable",
+      "supplier": {
+        "name": "Apple Inc."
+      },
+      "description": "System framework, part of iOS. Not shipped inside the app.",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apple Developer Program License Agreement and Xcode / Apple SDKs Agreement"
+          }
+        }
+      ],
+      "scope": "required"
+    },
+    {
+      "type": "framework",
+      "bom-ref": "apple:CoreMedia",
+      "name": "CoreMedia",
+      "supplier": {
+        "name": "Apple Inc."
+      },
+      "description": "System framework, part of iOS. Not shipped inside the app.",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apple Developer Program License Agreement and Xcode / Apple SDKs Agreement"
+          }
+        }
+      ],
+      "scope": "required"
+    },
+    {
+      "type": "application",
+      "bom-ref": "build:actions/checkout",
+      "name": "actions/checkout",
+      "version": "11d5960a326750d5838078e36cf38b85af677262 (v4)",
+      "description": "Build machine only. Not part of the app.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "scope": "excluded"
+    },
+    {
+      "type": "application",
+      "bom-ref": "build:actions/upload-artifact",
+      "name": "actions/upload-artifact",
+      "version": "ea165f8d65b6e75b540449e92b4886f43607fa02 (v4)",
+      "description": "Build machine only. Not part of the app.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "scope": "excluded"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "app",
+      "dependsOn": [
+        "apple:Foundation",
+        "apple:SwiftUI",
+        "apple:AVFoundation",
+        "apple:UIKit",
+        "apple:CoreGraphics",
+        "apple:UniformTypeIdentifiers",
+        "apple:Observation",
+        "apple:ImageIO",
+        "apple:CoreImage",
+        "apple:Speech",
+        "apple:PhotosUI",
+        "apple:Photos",
+        "apple:Metal",
+        "apple:CoreVideo",
+        "apple:CoreTransferable",
+        "apple:CoreMedia"
+      ]
+    }
+  ]
+}

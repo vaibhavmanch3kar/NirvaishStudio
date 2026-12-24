@@ -76,6 +76,14 @@ enum StillMovieWriter {
             throw StillMovieError.failed(writer.error?.localizedDescription ?? "")
         }
         writer.startSession(atSourceTime: .zero)
+        // If anything below fails, stop the writer and remove what it wrote.
+        var finished = false
+        defer {
+            if !finished {
+                writer.cancelWriting()
+                try? FileManager.default.removeItem(at: writer.outputURL)
+            }
+        }
 
         let buffer = try pixelBuffer(of: image, width: size.width, height: size.height)
         let frameCount = max(2, Int((seconds * Double(fps)).rounded()))
@@ -99,6 +107,7 @@ enum StillMovieWriter {
         guard writer.status == .completed else {
             throw StillMovieError.failed(writer.error?.localizedDescription ?? "")
         }
+        finished = true
     }
 
     private static func pixelBuffer(of image: CGImage, width: Int, height: Int) throws -> CVPixelBuffer {

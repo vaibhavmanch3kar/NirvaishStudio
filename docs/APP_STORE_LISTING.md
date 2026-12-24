@@ -14,7 +14,17 @@ Edit reels, shorts and stories on your iPhone. No account, no watermark, nothing
 
 **Description**
 
-Nirvaish Studio is a video editor that works entirely on your iPhone. There is no sign-in and no watermark, and your videos never leave the phone unless you share them.
+Nirvaish Studio is a video editor that works entirely on your iPhone. There is no sign-in and no watermark, and the app uploads nothing: a video leaves it only when you save or share it.
+
+CHECK BEFORE YOU POST
+- Edit Doctor looks your project over before export: titles a platform would cover, black or dark clips, missing or distorted sound, empty bars, too little storage
+- Goes straight to each item, and fixes some in one tap
+- After export, confirms the file has the size, length and sound you asked for
+
+ONE PROJECT, EVERY PLATFORM
+- Make a separate version for Reels, Shorts, WhatsApp Status, YouTube, square and portrait posts
+- Each in the right shape, with titles kept inside the safe area
+- Your original is left as it was
 
 EDIT
 - Trim, split, reorder, duplicate and delete clips
@@ -49,10 +59,15 @@ SHAPES AND EXPORT
 PRIVATE
 - No account, no tracking, no advertising
 - Works without an internet connection
+- A Private Studio page shows where your work is kept and what the app is allowed to use
+
+Instagram, YouTube and WhatsApp are trademarks of their owners. Nirvaish Studio is not affiliated with them.
 
 **Keywords**
 
 video editor, reels, shorts, trim, split, green screen, captions, voice over, marathi, offline
+
+(Check the 100-character limit in App Store Connect. Apple's rules do not allow other companies' trademarks as keywords; "reels" and "shorts" are ordinary words but are also product names, so consider replacing them with "vertical video".)
 
 **What is new in this version**
 
@@ -61,6 +76,20 @@ First release.
 **Notes for App Review**
 
 No login is needed. All features work offline. Captions are offered only in languages the device recognises without a server; if the device has none, the caption screen says so.
+
+## Needed before the listing can be submitted
+
+| Item | Standing |
+|---|---|
+| Privacy policy web address | **Missing.** The text is `docs/legal/PRIVACY_POLICY.md`; it has to be published somewhere public |
+| Support web address | **Missing** |
+| Screenshots, 6.9-inch iPhone (1320 x 2868 or 1290 x 2796) | **Missing.** The simulator pictures show flat test colours and are not fit for a listing; make them from real footage on the iPhone |
+| Age rating answers | Drafted in `docs/legal/APP_STORE_PRIVACY_ANSWERS.md`; expected 4+ |
+| App Privacy answers | Drafted there: "Data Not Collected" |
+| EU trader status | Owner's decision; see `docs/COMPLIANCE_RESEARCH.md` |
+| Price | Not decided |
+| App icon | Placeholder drawing; decide whether to keep it |
+| Copyright line | Needs the publisher's name |
 
 ## Not yet decided
 

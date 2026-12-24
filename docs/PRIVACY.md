@@ -1,22 +1,10 @@
 # Privacy
 
-## Privacy policy (text for the public web page)
+## Privacy policy
 
-**Nirvaish Studio: privacy policy**
+The policy is `docs/legal/PRIVACY_POLICY.md`, and the same text is shown in the app under Settings, Privacy policy. Related documents in `docs/legal/`: terms of use, data retention and deletion, AI features disclosure, App Store privacy answers. All are drafts that a lawyer has not checked.
 
-Nirvaish Studio is a video editor that works entirely on your iPhone.
-
-- **No account.** You do not sign in, and the app does not ask who you are.
-- **Nothing is collected.** The app has no analytics, no advertising and no tracking. It does not contact any server.
-- **Your videos stay on your phone.** Videos, photos and sound you add are copied into the app's own storage on your iPhone so that your originals are never changed. They are not uploaded anywhere. Deleting a project deletes those copies; deleting the app deletes everything.
-- **Microphone.** Used only while you record a voice-over, after you allow it. The recording is saved in your project on the phone.
-- **Speech recognition.** If you ask for captions, the speech in your clip is turned into text by the iPhone itself. The app only offers languages the iPhone can recognise without a server, and requires that the sound is not sent anywhere.
-- **Photos.** You choose what to add through the iPhone's own picker, so the app sees only what you pick. When you tap Save to Photos, the app asks for permission to add the finished video to your library; it cannot read your library with that permission.
-- **Sharing.** If you share a finished video, it goes only where you send it.
-
-If this changes in a later version, this page will say so before the change is released.
-
-Contact: [your support email or web page]
+**iPhone backups.** The app's projects are included in the user's own iCloud or computer backup. Earlier wording said the videos "never leave the device" without this qualification; the policy and the Private Studio page now say it.
 
 ## App Store "App Privacy" answers
 
@@ -38,9 +26,10 @@ Picking videos and photos uses the system picker, which needs no permission. The
 |---|---|---|
 | User defaults | CA92.1 | Remembers the chosen theme and the sort order of the project list |
 | Disk space | E174.1 | Checks there is room before starting an export |
+| Disk space | 85F4.1 | Edit Doctor shows the user how much room is free when an export would not fit |
 
 ## Checked in the code
 
-- No networking code: no `URLSession`, no web views, no third-party SDKs.
+- No networking code: no `URLSession`, no web views, no third-party SDKs. From 24 December 2026 every build on GitHub fails if any appears in the app's source.
 - Captions set `requiresOnDeviceRecognition`, and languages without on-device support are not listed.
 - Imported files are opened only through Apple's media frameworks and are refused if they cannot be read.

@@ -31,3 +31,7 @@ ExportOptions.plist
 # The assembled release folder holds builds and videos; it is published as a GitHub release instead
 NirvaishStudio_Release/
 NirvaishStudio_Release.zip
+
+# The final release folder is assembled from builds and reports
+NirvaishStudio_Final_Release/
+NirvaishStudio_Final_Release.zip
