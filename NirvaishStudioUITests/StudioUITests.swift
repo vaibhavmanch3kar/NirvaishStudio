@@ -1033,7 +1033,16 @@ final class AccessibilityAuditTests: StudioUITestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 420))
         audit("home")
 
+        // A tap sent straight after an audit can be lost: in run 51623254296
+        // the event was sent and the sheet never opened, while the tests
+        // that open this sheet without an audit before them all passed. This
+        // test reports on accessibility; opening the sheet is tested in
+        // NewProjectTests. So the tap is sent once more if nothing opened.
         element("home.newProject").tap()
+        if !element("newProject.create").waitForExistence(timeout: 5) {
+            print("A11Y|home|note|the first tap after the audit opened nothing; tapped again|")
+            element("home.newProject").tap()
+        }
         require("newProject.create")
         audit("new project")
         app.buttons["Cancel"].tap()
