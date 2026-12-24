@@ -2,7 +2,75 @@
 
 All results are from GitHub's hosted Mac (macos-15, Xcode 16.4) in iPhone simulators. None is from a real iPhone.
 
-## Latest: run 51148078100, 23 December 2026
+## Latest: run 51538876954, 24 December 2026 (commit 5ea5c09)
+
+Edit Doctor, MultiPublish ("Versions for other platforms"), Private Studio, the in-app privacy policy, the export check and the fixes from the security review. First attempt of this run; every step passed.
+
+| Step | Device | Result |
+|---|---|---|
+| Check that the app has no networking code | source files | None found |
+| Build the app and tests (Debug) | iPhone Air simulator | Passed |
+| Unit, export, edge-case and speed tests | iPhone Air | 311 of 311 passed |
+| UI tests | iPhone Air | 27 of 27 passed |
+| Pan & Zoom UI tests, recorded | iPhone Air | 3 of 3 passed |
+| Layout tests | iPhone SE (3rd generation) | 3 of 3 passed |
+| Layout tests | iPhone 17 Pro Max | 3 of 3 passed |
+| Release archive for a real iPhone, unsigned | generic iOS device | Archive succeeded |
+
+No test was skipped, disabled or weakened. 35 unit tests and 4 on-screen tests are new in this round.
+
+### What the new tests cover
+
+| Area | Tests | What is checked |
+|---|---|---|
+| Edit Doctor rules | 12 unit | Empty project, healthy project, missing file first, storage figures, a title near the edge found and moved, animated titles, bars and fill, black / dark / soft told apart, sound that is absent, distorted, silent, paused or uneven, the finished-file comparison |
+| Measuring pictures | 4 unit | Black, checkerboard against a smooth slope, a drawn picture, a picture too small to judge |
+| Edit Doctor on real files | 1 unit | Black, dark and bright videos written for the test are measured from disk (brightness 0.00, 0.12 and 0.81) and a deleted file is reported missing |
+| Versions | 5 unit | Every target exists, landscape to reel, whole picture kept, titles moved and scaled, same shape |
+| Security fixes | 10 unit | Time arithmetic at the limits, file names, a tampered project refused and removable, the folder deciding the id, versions with their own files, nothing left behind on failure, backup copy, sizes, the launch sweep, the privacy texts |
+| Stress | 1 unit | 300 clips and 60 titles through Edit Doctor, all fixes, saving, six versions and reopening |
+| On screen | 4 UI | Edit Doctor finds a title placed near the edge, moves it, Undo brings the finding back, Show me moves the playhead; Edit Doctor reports a clean project; two versions are made, appear on the home screen and one opens in the editor; Private Studio and the privacy policy open and show iOS's permission answer |
+| Export check | in an existing UI test | After a real export the sheet shows "Checked", not "differs" |
+
+### Failures on the way, and what each was
+
+| Run | Failure | Cause | What was done |
+|---|---|---|---|
+| 51512783172 | `testMakeVersionsForOtherPlatforms`: "nothing is chosen yet" | The test, not the app. XCTest reported the dimmed toolbar button as enabled; the app disables it when nothing is chosen | The test now taps the button and checks that nothing is made, as the Export test already does |
+| 51522358387 | Same test: 4 rows counted for 2 versions | The app's accessibility: each row's icon and text were separate elements with one identifier | Each row is now one element. The test was not changed |
+| 51510142651 (tag `stable-build6`) | Job cancelled with no steps | GitHub: "The job was not acquired by Runner". No Mac was free | Not rerun; the same commit had passed on main as run 51323484528 |
+
+Uploaded to TestFlight as build 1.0.0 (8) by run 51552365399 (archive succeeded, upload succeeded). The automatic run of the same commit on `main` (51552365284) was cancelled by GitHub before any step for want of a Mac and was started again; the commit's test result is the one above.
+
+Runs 51522358387 and 51538876954 each waited in GitHub's queue for a Mac (about an hour and about half an hour). That is the service, not the app.
+
+### Measured in this run (simulator on a shared Mac; not iPhone figures)
+
+| What | Value |
+|---|---|
+| Edit Doctor's rules over 300 clips and 60 titles | 46 ms (52 ms in the run before) |
+| Saving a project of 300 clips and 60 titles | 16 ms (18 ms) |
+| Making 6 versions of that project, without media files | 256 ms (225 ms) |
+| Listing 7 such projects at launch | 96 ms (92 ms) |
+
+How long Edit Doctor takes to read real video files on an iPhone has not been measured.
+
+### Accessibility check
+
+141 remarks (138 in run 51502275597). Contrast 42, text that stops growing 37, text clipped 17, hit region 6, element detection 3, description 1. The three extra are contrast remarks on the Settings screen, which has new rows. The Edit Doctor, Versions, Private Studio and privacy policy screens are **not** yet in the automated check.
+
+### Not tested in this round
+
+- Anything on a real iPhone.
+- Edit Doctor on real camera footage, and its sound checks on a real file with sound (the rules are tested with measured values supplied by the test; the measuring of sound from a file is exercised only through the existing waveform tests).
+- Low storage actually occurring; an interrupted copy; the dark appearance of the new screens; the largest text sizes on the new screens; landscape on the new screens.
+- Captions, as before.
+
+## Contrast change: run 51502275597, 24 December 2026 (commit 48848d6)
+
+276 of 276 unit tests and 23 of 23 UI tests passed on the first attempt, with the layout tests and the archive. Accessibility remarks 143 to 138. Uploaded to TestFlight as build 1.0.0 (7) by run 51510871369.
+
+## Run 51148078100, 23 December 2026
 
 Row lock, mute and hide, and the glass look.
 

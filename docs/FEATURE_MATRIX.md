@@ -1,6 +1,6 @@
 # Feature matrix
 
-Last updated 22 December 2026. The scope is `docs/PRODUCT_VISION.md`. This table covers the iPhone app only; no other platform exists.
+Last updated 24 December 2026. The scope is `docs/PRODUCT_VISION.md`. This table covers the iPhone app only; no other platform exists.
 
 ## What the statuses mean
 
@@ -15,7 +15,7 @@ Last updated 22 December 2026. The scope is `docs/PRODUCT_VISION.md`. This table
 
 **Nothing is Verified.** The app has never run on a real iPhone and no person has used it. "Tested" means a simulator test passed, nothing more.
 
-Count of the 94 features below (the three platform rows aside): 32 Tested, 7 Implemented, 9 In Development, 46 Planned, 0 Verified, 0 Not Supported.
+Count of the 115 features below (the three platform rows aside): 45 Tested, 8 Implemented, 9 In Development, 53 Planned, 0 Verified, 0 Not Supported.
 
 ## Platforms
 
@@ -145,12 +145,34 @@ Everything built so far runs on the phone. No outside AI service is used.
 | Project duplication | Tested |  |
 | Non-destructive editing | Tested | Source files are never changed; a project is a list of edits. |
 | Watermark-free export | Tested | The app adds no watermark. |
-| Privacy-first offline editing | Implemented | The app contains no networking code and has a privacy manifest. Confirmed by searching the code, not by a network test. |
+| Privacy-first offline editing | Tested | The app contains no networking code; every build on GitHub fails if any appears. A privacy manifest is included. Not checked by watching network traffic on a phone. |
 | Sharing to other apps | Implemented | The system share sheet after export; never operated. Direct posting to a social network is not built. |
 | Central media library | Planned |  |
 | Project backup and restore | Planned |  |
 | Import and export of projects | Planned |  |
 | Cross-platform project compatibility | In Development | The format is plain JSON with a version number. No other platform exists to read it. |
+
+## Release-readiness features (24 December 2026)
+
+The last column also gives the classification the release audit asked for.
+
+| Feature | Status | What exists today |
+|---|---|---|
+| Edit Doctor: check a project before export | Tested | Working with limitations. Rules, fixes and the screen pass tests in the simulator. Limits set by arithmetic, never tried on real footage; three frames and two minutes of sound per clip; first 24 clips. |
+| Edit Doctor: one-tap fixes with Undo | Tested | Verified and working in the simulator: move a title inside, fill the frame, brighten. |
+| Export check: finished file compared with the settings | Tested | Working with limitations: size, length, frame rate and presence of sound only. |
+| MultiPublish: versions for other platforms | Tested | Working with limitations: a centred crop, not subject tracking; each version copies the media. |
+| Private Studio page | Tested | Verified and working in the simulator. Shows iOS's own permission answers. |
+| Privacy policy readable in the app | Tested | Text is a draft a lawyer has not checked. |
+| Removing projects that cannot be read | Tested | Unit test only; the Settings button has not been pressed by a test. |
+| Edit Doctor: music against speech, colour, composition, spelling | Planned | Not built. |
+| MultiPublish: follow the subject; export all versions in one step | Planned | Not built. |
+| Project Time Machine (named restore points) | Planned | Not built. |
+| Brand Memory (saved logo, colours, title style) | Planned | Not built. |
+| Smart Project Rescue: relink a missing file | Planned | Missing files are reported by Edit Doctor; they cannot be relinked. |
+| Small Business Reel Express | Planned | Needs original templates and licensed music. |
+| Beginner Assist | Planned | Not built. |
+| Regional Creator Studio: Marathi and Hindi interface | Planned | Titles in Devanagari work; the interface is English only. |
 
 ## Support and learning
 

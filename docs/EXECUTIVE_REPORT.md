@@ -1,0 +1,82 @@
+# Nirvaish Studio 1.0.0: production readiness report
+
+24 December 2026. Commit 5ea5c09 on `main`. Everything below was done on this date unless it says otherwise.
+
+## Recommendation
+
+**NO-GO for the App Store today. GO for testing on your iPhone with build 1.0.0 (8).**
+
+Nothing found in the code blocks a release. What blocks it is outside the code:
+
+| # | Blocker | Who |
+|---|---|---|
+| 1 | The three new features have run only in a simulator. Nobody has used them on an iPhone, and Edit Doctor's limits have never met real footage | Owner, with `docs/IPHONE_TEST_CHECKLIST.md` |
+| 2 | No privacy policy web address and no support address. The App Store requires both | Owner |
+| 3 | No App Store screenshots. The simulator pictures show flat test colours | Owner, on the iPhone, with real footage |
+| 4 | The privacy policy and terms are drafts a lawyer has not read | Legal review |
+| 5 | EU trader status is not declared (without it the app is not offered in the EU) | Owner's decision |
+| 6 | The upload key has the Admin role and is not behind an approval gate | Owner, on GitHub and App Store Connect |
+
+Not blockers, but decide before release: the price, the placeholder icon, whether the public repository should carry a licence, and whether to remove a personal name from one document's properties.
+
+## What was done
+
+| Area | Result |
+|---|---|
+| Checkpoint | Tag `stable-build6` on the commit that build 6 was made from. Work was done on the branch `release-hardening` and moved to `main` only after a full pass |
+| Security review | No critical or high findings. 4 medium, 6 low, 1 informational. 7 fixed in code or configuration, 2 partly (one needs the owner, one has a small part left), 1 accepted and disclosed, 1 open for the owner. `docs/SECURITY_AUDIT.md` |
+| Privacy | The app has no networking code, and every build now fails if any is added. Privacy manifest corrected for a new use. Policy, terms, retention, AI disclosure and App Store answers drafted in `docs/legal/` |
+| Licences | No third-party code, fonts, sounds or images are shipped. SBOM and register written by hand from the source. No scanner was run |
+| Competitors | Eight products compared from public pages. No feature of this app can be called a first or an only. `docs/COMPETITOR_RESEARCH.md` |
+| Innovation | Ten proposals scored; three built (below), seven left for later with reasons. `docs/INNOVATION_REPORT.md` |
+| Tests | Run 51538876954: 311 unit tests, 27 on-screen tests, 3 Pan & Zoom tests, layout tests on a small and a large iPhone, and the Release archive. All passed, none skipped. `docs/TEST_RESULTS.md` |
+| Stress | A project of 300 clips and 60 titles through the new features. Simulator only |
+| App Store and marketing | Listing draft updated; marketing text in English, Hindi and Marathi with an evidence table. Hindi and Marathi need a native reader |
+
+## The three features
+
+| Feature | Built | Tested in simulator | On an iPhone | Main limitation |
+|---|---|---|---|---|
+| Edit Doctor, with the export check | Yes | Yes | No | "Dark" and "out of focus" limits were set by arithmetic; it samples three frames per clip |
+| MultiPublish ("Versions for other platforms") | Yes | Yes | No | A centred crop; it does not find the subject. Versions copy the videos |
+| Private Studio, with the in-app policy | Yes | Yes | No | A statement and a status page, not extra protection |
+
+## Builds
+
+| Build | Holds | State |
+|---|---|---|
+| 1.0.0 (6) | Light and dark editor | On TestFlight; the owner confirmed it on their iPhone |
+| 1.0.0 (7) | Darker grey labels | On TestFlight (run 51510871369) |
+| 1.0.0 (8) | Everything in this report | Uploaded to TestFlight by run 51552365399 from commit 5ea5c09 ("Upload succeeded"). Not yet installed by anyone |
+
+## What was not done, and why
+
+- **Real-iPhone testing, battery, heat, memory, 4K, long exports.** These need the phone and a person. No performance figure in this report is an iPhone figure.
+- **Before-and-after performance comparison.** No performance work was done in this round, so there is nothing to compare. The figures recorded are single measurements on a shared build machine.
+- **Dynamic security testing** (debugger, modified phone, traffic capture). Not possible from here. The review was of the source, the build and the repository.
+- **An automated licence or vulnerability scanner.** There are no packages for one to read.
+- **Accessibility check of the four new screens.** They are not yet in the automated audit; the existing screens show 141 remarks, mostly contrast and text that stops growing.
+- **Demo recordings and screenshots from an iPhone.** None exist. The folder holds simulator material, labelled as such.
+- **Android, and the seven other proposals.** Out of scope for this round by instruction.
+
+## Questions for a lawyer
+
+1. Is the privacy policy adequate under India's DPDP Act and, if the app is offered there, the GDPR and US state laws, given that the publisher receives no data?
+2. Do the terms need a governing-law clause and a liability cap that holds in India, and should Apple's standard licence be used instead?
+3. Is naming Instagram, YouTube and WhatsApp as export shapes acceptable descriptive use, in the app and in advertising?
+4. Does declaring trader status in the EU, with a public address and phone number, suit a sole publisher, or should the EU be left out at first?
+5. Does a year-end encryption self-classification report apply to an app that uses none of its own?
+
+## Owner's list, in order
+
+1. Install build 8 from TestFlight and go through the new section of `docs/IPHONE_TEST_CHECKLIST.md`.
+2. Have the Marathi and Hindi marketing text read by a native editor.
+3. Publish the privacy policy and a support page; give the two addresses.
+4. Make App Store screenshots on the iPhone with real footage.
+5. On GitHub: put the three Apple values in an Environment with a required reviewer. In App Store Connect: try an App Manager key again.
+6. Decide price, icon, EU trader status, repository licence.
+7. Take the legal questions to a lawyer.
+
+## Where things are
+
+`NirvaishStudio_Final_Release/` in the project folder holds a copy of every document named here, the source at this commit, and the logs, screenshots and sample exports from run 51538876954. It holds no installable app and no signing material; the reason is in its `App_Build/README.md`.

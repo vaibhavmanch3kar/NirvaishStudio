@@ -77,3 +77,26 @@ iPhone model: ________  iOS version: ________  Date: ________
 - [ ] Turn the phone on its side: side strip, video, tools and timeline all visible; hide the tools; preview on the whole screen; back again.
 - [ ] Select a clip, open the scissors menu: remove what comes before the playhead, then undo.
 - [ ] New project in 21:9, 4:3 and 3:4: preview and exported file have that shape.
+
+## Added in build 1.0.0 (8): Edit Doctor, versions, Private Studio
+
+Use a real project with clips filmed on the phone.
+
+- [ ] Edit Doctor (stethoscope, top of the editor) on a project of five or more real clips. How long before the list appears? ______ s
+- [ ] Does it call any clip "dark" that looks fine to you, or miss one that is plainly too dark? Note which.
+- [ ] Does it say any sharp clip "may be out of focus"? Note which.
+- [ ] Put a title at the very bottom of a 9:16 project. Edit Doctor lists it; "Move it inside" moves it; Undo puts it back.
+- [ ] Add a wide video to a 9:16 project. Edit Doctor lists the bars; "Fill the frame" removes them.
+- [ ] Mute every clip. Edit Doctor says the video has no sound.
+- [ ] A clip recorded with shouting or loud music close to the microphone: is distorted sound reported?
+- [ ] "Show me" on any finding: the sheet closes and the right clip or title is selected.
+- [ ] Export a project. The finished sheet says "Checked". Play the saved video: is it really right?
+- [ ] Home screen, hold a project, "Versions for other platforms…". Make a Reel and a square version of a 16:9 project. Both appear; the original is unchanged.
+- [ ] Open the Reel version. Is the important part of the picture in frame? If not, Pan/Zoom moves it.
+- [ ] Are the titles in the Reel version readable and inside the dashed area?
+- [ ] Export the Reel version and look at it in Photos.
+- [ ] Settings, Private Studio: do the three permission lines match iPhone Settings? Change one in iPhone Settings and come back: does the line change?
+- [ ] "Projects and their videos" shows a believable size.
+- [ ] Settings, Privacy policy: readable; nothing cut off.
+- [ ] Aeroplane mode on: does everything above still work?
+- [ ] The new screens in dark appearance and at a large text size: anything unreadable or cut off?
