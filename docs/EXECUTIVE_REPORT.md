@@ -11,7 +11,7 @@ Nothing found in the code blocks a release. What blocks it is outside the code:
 | # | Blocker | Who |
 |---|---|---|
 | 1 | Partly cleared. The owner reported on 24 December 2026 that Edit Doctor, MultiPublish and the rest of build 8 work on their iPhone. Still open: it is one phone and one person, with no timings, and how often Edit Doctor's "dark" and "out of focus" notes are wrong on real footage is unknown | Owner, with `docs/IPHONE_TEST_CHECKLIST.md` |
-| 2 | Cleared on 24 December 2026. Privacy policy: https://vaibhavmanchekar.com/nirvaish-studio/privacy. Support: https://vaibhavmanchekar.com/nirvaish-studio/support. Both are on the owner's site; the addresses still have to be entered in App Store Connect | Owner |
+| 2 | Cleared on 24 December 2026. Privacy policy: https://vaibhavmanchekar.com/nirvaish-studio/privacy. Support: https://vaibhavmanchekar.com/nirvaish-studio/support. Both are on the owner's site and both addresses were entered and saved in App Store Connect on 24 December 2026 (read back after a reload). The App Privacy questionnaire there is not yet answered | Owner |
 | 3 | No App Store screenshots. The simulator pictures show flat test colours | Owner, on the iPhone, with real footage |
 | 4 | The privacy policy and terms are drafts a lawyer has not read | Legal review |
 | 5 | EU trader status is not declared (without it the app is not offered in the EU) | Owner's decision |

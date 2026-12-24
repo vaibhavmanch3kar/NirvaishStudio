@@ -1,6 +1,6 @@
 # Nirvaish Studio privacy policy
 
-In effect from 24 December 2026. **Draft for legal review**: the wording has not been checked by a lawyer. The same text is shown inside the app (Settings, Privacy policy); keep the two in step. Published at https://vaibhavmanchekar.com/nirvaish-studio/privacy on 24 December 2026; that address still has to be entered in App Store Connect. The web copy names the publisher and points to the support page (https://vaibhavmanchekar.com/nirvaish-studio/support).
+In effect from 24 December 2026. **Draft for legal review**: the wording has not been checked by a lawyer. The same text is shown inside the app (Settings, Privacy policy); keep the two in step. Published at https://vaibhavmanchekar.com/nirvaish-studio/privacy on 24 December 2026; that address was saved in App Store Connect the same day. The web copy names the publisher and points to the support page (https://vaibhavmanchekar.com/nirvaish-studio/support).
 
 ## What we collect
 
