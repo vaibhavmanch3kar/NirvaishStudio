@@ -81,8 +81,8 @@ No login is needed. All features work offline. Captions are offered only in lang
 
 | Item | Standing |
 |---|---|
-| Privacy policy web address | **Missing.** The text is `docs/legal/PRIVACY_POLICY.md`; it has to be published somewhere public |
-| Support web address | **Missing** |
+| Privacy policy web address | https://vaibhavmanchekar.com/nirvaish-studio/privacy (live since 24 December 2026; answered 200 when checked) |
+| Support web address | https://vaibhavmanchekar.com/nirvaish-studio/support (live since 24 December 2026). Contact is through the site's form, which was switched on when checked |
 | Screenshots, 6.9-inch iPhone (1320 x 2868 or 1290 x 2796) | **Missing.** The simulator pictures show flat test colours and are not fit for a listing; make them from real footage on the iPhone |
 | Age rating answers | Drafted in `docs/legal/APP_STORE_PRIVACY_ANSWERS.md`; expected 4+ |
 | App Privacy answers | Drafted there: "Data Not Collected" |

@@ -8,7 +8,7 @@ Prepared on 24 December 2026 from the code as it is on the `release-hardening` b
 |---|---|---|
 | Do you or your third-party partners collect data from this app? | **No, we do not collect data from this app** | No networking code (checked on every build), no SDKs, no account. Apple's definition: data processed only on the device is not collected |
 | Tracking | Not applicable | No advertising identifier, no tracking permission requested |
-| Privacy policy URL | To be supplied by the owner | `docs/legal/PRIVACY_POLICY.md` must be published at a public address first |
+| Privacy policy URL | https://vaibhavmanchekar.com/nirvaish-studio/privacy | Live since 24 December 2026 |
 
 If analytics, crash reporting other than Apple's, a feedback form, sign-in or any cloud feature is ever added, these answers must be redone before that version is submitted.
 
