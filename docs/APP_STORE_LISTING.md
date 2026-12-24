@@ -85,7 +85,7 @@ In App Store Connect since 24 December 2026: the description and keywords above 
 |---|---|
 | Privacy policy web address | https://vaibhavmanchekar.com/nirvaish-studio/privacy (live since 24 December 2026; answered 200 when checked) |
 | Support web address | https://vaibhavmanchekar.com/nirvaish-studio/support (live since 24 December 2026). Contact is through the site's form, which was switched on when checked |
-| Screenshots, 6.9-inch iPhone (1320 x 2868 or 1290 x 2796) | Five screenshots from the owner's iPhone (taken at 1170 x 2532, resized to 1179 x 2556, the size the page accepts) uploaded on 24 December 2026: editor, Edit Doctor, export, new-project shapes, new-project presets. Only the editor one shows footage; none shows MultiPublish or Private Studio |
+| Screenshots, 6.9-inch iPhone (1320 x 2868 or 1290 x 2796) | Five screenshots from the owner's iPhone (taken at 1170 x 2532, resized to 1179 x 2556, the size the page accepts) uploaded on 24 December 2026: editor, Edit Doctor, export, new-project shapes, new-project presets. Two more from the owner's iPhone were added the same day, seven in all: Edit Doctor with two findings (black bars; a clip that may be out of focus) and the finished-export summary. Only the editor one shows footage; none shows MultiPublish or Private Studio |
 | Age rating answers | Entered 24 December 2026 as drafted in `docs/legal/APP_STORE_PRIVACY_ANSWERS.md`: No or None to every question, no override, not Made for Kids. Result 4+ |
 | App Privacy answers | "Data Not Collected", published by the owner on 24 December 2026 |
 | EU trader status | Owner's decision; see `docs/COMPLIANCE_RESEARCH.md` |
