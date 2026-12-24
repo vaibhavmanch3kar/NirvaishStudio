@@ -50,7 +50,7 @@ struct NewProjectSheet: View {
                                 CanvasShape(preset: preset, isSelected: preset == canvas)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(preset.title).font(.headline)
-                                    Text(preset.subtitle).font(.subheadline).foregroundStyle(.secondary)
+                                    Text(preset.subtitle).font(.subheadline).foregroundStyle(Theme.subtle)
                                 }
                                 Spacer()
                                 if preset == canvas {

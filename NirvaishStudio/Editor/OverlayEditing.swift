@@ -168,7 +168,7 @@ struct OverlayEditorSheet: View {
                     if draft.isAnimated {
                         Text("This item is animated. Changes to its place, size, angle and opacity are saved as a keyframe where the playhead is.")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.subtle)
                     }
                 }
                 if draft.isVideo {
@@ -266,7 +266,7 @@ struct LabeledSlider: View {
                 .accessibilityIdentifier(identifier)
             Text(verbatim: display)
                 .font(.footnote.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.subtle)
                 .frame(width: 52, alignment: .trailing)
         }
     }

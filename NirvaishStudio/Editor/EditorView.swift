@@ -311,7 +311,7 @@ struct EditorView: View {
                     Text(model.project.name)
                         .font(.footnote.weight(.semibold))
                         .lineLimit(1)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.subtle)
                 }
                 Spacer(minLength: 0)
                 guideMenu
@@ -387,9 +387,9 @@ struct EditorView: View {
                 VStack(spacing: 12) {
                     Image(systemName: "video.badge.plus")
                         .font(.system(size: 40))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.white.opacity(0.78))
                     Text("Add a video to begin")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.white.opacity(0.78))
                     Menu {
                         videoSourceButtons
                     } label: {
@@ -461,7 +461,7 @@ struct EditorView: View {
         .font(.footnote.monospacedDigit())
         .lineLimit(1)
         .minimumScaleFactor(0.7)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Theme.subtle)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Position \(model.playhead.shortLabel) of \(model.duration.shortLabel)")
         .accessibilityIdentifier("editor.timecode")
@@ -525,7 +525,7 @@ struct EditorView: View {
                         .lineLimit(1)
                     Text("\(overlay.start.timecode) to \(overlay.end.timecode)")
                         .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.subtle)
                 }
                 Spacer()
                 Menu {
@@ -572,7 +572,7 @@ struct EditorView: View {
         } else if hasClips {
             Text("Tap an item to select it, then drag its ends to trim. Pinch the timeline to zoom.")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.subtle)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 16)
@@ -897,7 +897,7 @@ private struct ClipVolumeRow: View {
 
             Text("\(Int((volume * 100).rounded()))%")
                 .font(.footnote.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.subtle)
                 .frame(width: 48, alignment: .trailing)
 
             // The cuts made at the playhead, one tap away.
@@ -986,7 +986,7 @@ private struct AudioClipRows: View {
 
                 Text("\(Int((volume * 100).rounded()))%")
                     .font(.footnote.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.subtle)
                     .frame(width: 48, alignment: .trailing)
             }
             HStack(spacing: 10) {
@@ -1016,7 +1016,7 @@ private struct AudioClipRows: View {
                 } else {
                     Text("Music set to lower under voice dips while this plays.")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.subtle)
                 }
             }
             .frame(minHeight: 40)
@@ -1036,7 +1036,7 @@ private struct AudioClipRows: View {
         return HStack(spacing: 6) {
             Text(verbatim: "\(title) \(seconds)s")
                 .font(.caption2.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.subtle)
                 .fixedSize()
             Slider(value: value, in: 0...longestFade) { editing in
                 if !editing {

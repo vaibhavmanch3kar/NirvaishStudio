@@ -155,7 +155,7 @@ struct ProjectListView: View {
                 if store.unreadableCount > 0 {
                     Text("\(store.unreadableCount) project(s) on this device could not be read and are not shown.")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.subtle)
                         .padding(.horizontal)
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 156), spacing: 16)], spacing: 16) {
@@ -239,7 +239,7 @@ private struct ProjectCard: View {
                     } else {
                         Image(systemName: "film")
                             .font(.largeTitle)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.subtle)
                     }
                 }
                 .clipped()
@@ -259,7 +259,7 @@ private struct ProjectCard: View {
                 .lineLimit(textLines)
             Text("\(summary.canvas.title) · \(summary.modifiedAt.formatted(date: .abbreviated, time: .omitted))")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.subtle)
                 .lineLimit(textLines)
         }
         .padding(8)

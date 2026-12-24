@@ -206,7 +206,7 @@ struct ExportSheet: View {
                 ProgressView(value: controller.progress)
                 Text("Exporting… \(Int((controller.progress * 100).rounded()))%")
                     .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.subtle)
             }
             .padding(.vertical, 8)
             Button("Cancel export", role: .destructive) {
@@ -227,7 +227,7 @@ struct ExportSheet: View {
                 LabeledContent("File size", value: ByteCountFormatter.string(fromByteCount: info.fileSizeBytes, countStyle: .file))
             } else {
                 Text("The file was written, but its details could not be read back.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.subtle)
             }
         }
         Section {

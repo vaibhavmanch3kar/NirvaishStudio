@@ -128,7 +128,7 @@ struct PanZoomPanel: View {
                 .accessibilityIdentifier("panZoom.link")
                 Text(linked ? "Linked" : "Moving")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.subtle)
                     .lineLimit(1)
                     .accessibilityHidden(true)
             }
@@ -166,7 +166,7 @@ struct PanZoomPanel: View {
             } else {
                 Text("Start and End are linked, so the picture holds this framing. Tap the link button, or choose a ready-made move, to make it move.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.subtle)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -209,7 +209,7 @@ struct PanZoomPanel: View {
             .accessibilityIdentifier(identifier)
             Text(verbatim: display)
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.subtle)
                 .frame(width: 50, alignment: .trailing)
         }
         .frame(minHeight: 40)

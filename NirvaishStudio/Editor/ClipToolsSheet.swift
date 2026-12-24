@@ -162,7 +162,7 @@ struct ClipToolsSheet: View {
                 if draft.speedRamp?.hasEditablePoints == false {
                     Text("This clip was cut from one whose speed changes, and it keeps its part of that change. Choose a shape above to start again.")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.subtle)
                         .accessibilityIdentifier("clipTools.ramp.kept")
                 } else if draft.speedRamp != nil {
                     ForEach(0..<SpeedRamp.pointCount, id: \.self) { index in

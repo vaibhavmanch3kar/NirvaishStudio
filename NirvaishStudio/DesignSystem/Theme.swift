@@ -29,6 +29,10 @@ enum Theme {
     /// Icons, labels and thin lines drawn straight on the editor's surfaces:
     /// white in the dark theme, near-black in the light one.
     static let ink = adaptive(dark: (1, 1, 1), light: (0.08, 0.10, 0.15))
+    /// Supporting text: hints, read-outs and captions under controls. An
+    /// opaque colour, not the system's see-through grey, so it keeps about
+    /// 7:1 against the light panels and 9:1 against the dark ones.
+    static let subtle = adaptive(dark: (0.74, 0.78, 0.85), light: (0.30, 0.34, 0.42))
     static let textItem = Color(red: 0.45, green: 0.33, blue: 0.78)
     static let imageItem = Color(red: 0.16, green: 0.52, blue: 0.60)
     static let videoItem = Color(red: 0.62, green: 0.30, blue: 0.36)
