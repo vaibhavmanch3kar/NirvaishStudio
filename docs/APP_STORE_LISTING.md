@@ -77,7 +77,7 @@ First release.
 
 No login is needed. All features work offline. Captions are offered only in languages the device recognises without a server; if the device has none, the caption screen says so.
 
-In App Store Connect since 24 December 2026: the description and keywords above (saved on the 1.0 version page, read back after a reload), the privacy policy and support addresses, the privacy label, the promotional text above the copyright line "2026 Vaibhav Manchekar", build 1.0.0 (8) attached to version 1.0, and the age rating (Apple's result: 4+ in 172 countries or regions, with its own labels for Brazil, Korea and Vietnam). Still empty there: review contact details, price. Nothing has been submitted for review.
+In App Store Connect since 24 December 2026: the description and keywords above (saved on the 1.0 version page, read back after a reload), the privacy policy and support addresses, the privacy label, the promotional text above, the copyright line "2026 Vaibhav Manchekar", build 1.0.0 (8) attached to version 1.0, and the age rating (Apple's result: 4+ in 172 countries or regions, with its own labels for Brazil, Korea and Vietnam). Also there: the price, free ($0.00) in all 175 countries or regions with the United States as the base, and the content rights answer ("No, this app does not contain, show, or access third-party content"). Still empty there: review contact details and App Availability (which countries the app is offered in). Nothing has been submitted for review.
 
 ## Needed before the listing can be submitted
 
@@ -89,12 +89,11 @@ In App Store Connect since 24 December 2026: the description and keywords above 
 | Age rating answers | Entered 24 December 2026 as drafted in `docs/legal/APP_STORE_PRIVACY_ANSWERS.md`: No or None to every question, no override, not Made for Kids. Result 4+ |
 | App Privacy answers | "Data Not Collected", published by the owner on 24 December 2026 |
 | EU trader status | Owner's decision; see `docs/COMPLIANCE_RESEARCH.md` |
-| Price | Not decided |
+| Price | Free. The owner decided on 24 December 2026; entered in App Store Connect the same day |
 | App icon | Placeholder drawing; decide whether to keep it |
 | Copyright line | "2026 Vaibhav Manchekar" (the account holder's name), entered 24 December 2026; change it if the app is to be published under a brand name |
 
 ## Not yet decided
 
-- Price.
 - Whether to mention 4K: it has not been tried on a real iPhone, so leave it out of the description until it has.
 - Screenshots and an optional preview video: to be made with real footage.

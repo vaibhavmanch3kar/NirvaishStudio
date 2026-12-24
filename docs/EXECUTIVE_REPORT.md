@@ -17,7 +17,7 @@ Nothing found in the code blocks a release. What blocks it is outside the code:
 | 5 | EU trader status is not declared (without it the app is not offered in the EU) | Owner's decision |
 | 6 | The upload key has the Admin role and is not behind an approval gate | Owner, on GitHub and App Store Connect |
 
-Not blockers, but decide before release: the price, the placeholder icon, whether the public repository should carry a licence, and whether to remove a personal name from one document's properties.
+Not blockers, but decide before release (the price is decided: free, set in App Store Connect on 24 December 2026): the placeholder icon, whether the public repository should carry a licence, and whether to remove a personal name from one document's properties.
 
 ## What was done
 
@@ -74,7 +74,7 @@ Not blockers, but decide before release: the price, the placeholder icon, whethe
 3. Publish the privacy policy and a support page; give the two addresses.
 4. Make App Store screenshots on the iPhone with real footage.
 5. On GitHub: put the three Apple values in an Environment with a required reviewer. In App Store Connect: try an App Manager key again.
-6. Decide price, icon, EU trader status, repository licence.
+6. Decide icon, EU trader status, repository licence (price decided: free).
 7. Take the legal questions to a lawyer.
 
 ## Where things are
