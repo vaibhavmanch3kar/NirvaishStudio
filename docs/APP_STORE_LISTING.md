@@ -81,6 +81,8 @@ In App Store Connect since 24 December 2026: the description and keywords above 
 
 Later on 25 December 2026 the owner asked for the version to be taken out of review so the pictures could change (screenshots are locked while a version waits). The status became "1.0 Developer Rejected", which is Apple's label for a version its developer withdrew. The first screenshot (a child cycling, shop signs) was removed and replaced by `01-editor-demo.png`, a picture of the editor from the simulator on the CI Mac with a plain blue demo clip, not from the owner's iPhone. `10-multipublish.png`, the Versions sheet from the owner's iPhone, filled the tenth slot. Ten of ten were read back after a reload, in that order. The owner clicked Add for Review again the same day and the page read "1.0 Waiting for Review".
 
+Apple answered at 10:56 AM on 25 December 2026 with "Guideline 2.1 - Information Needed - New App Submission" (submission 2d0dbcca-b891-45e1-a779-75cc9816fb04): a screen recording from a physical iPhone and six written answers (purpose and audience, setup, external services, regional differences, regulated material, In-App Purchase). It names no fault in the app. The owner replied at 8:27 PM with the written answers and the recording `NirvaishStudio-rec.mp4`. The same answers were then saved in the App Review notes field (2,018 characters, read back after a reload), as Apple asked. Saving that edit changed the item from "Rejected" to "Ready for Review" and switched on "Resubmit to App Review"; **the owner has to click Resubmit for the review to continue.**
+
 ## Needed before the listing can be submitted
 
 | Item | Standing |
