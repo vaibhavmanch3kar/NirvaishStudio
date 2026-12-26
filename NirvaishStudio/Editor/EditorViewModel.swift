@@ -12,6 +12,26 @@ enum EditorSelection: Equatable {
     case audio(UUID)
 }
 
+/// What a tap on the timeline does. While the video plays, a tap stops it
+/// at the tapped moment and selects what was tapped, so something just seen
+/// can be changed straight away. With the video still, a tap selects the
+/// item, or lets go of it when it was already selected.
+enum TimelineTap {
+    struct Outcome: Equatable {
+        var selection: EditorSelection?
+        /// The video stops and the playhead goes to the tapped moment.
+        var stopsAtTap: Bool
+    }
+
+    /// `target` is the tapped item, or nil for an empty part of the timeline.
+    static func outcome(isPlaying: Bool, selection: EditorSelection?, target: EditorSelection?) -> Outcome {
+        if isPlaying {
+            return Outcome(selection: target, stopsAtTap: true)
+        }
+        return Outcome(selection: selection == target ? nil : target, stopsAtTap: false)
+    }
+}
+
 /// Which position the Pan & Zoom panel is showing and changing.
 enum PanZoomTarget: Equatable {
     case start
@@ -357,6 +377,16 @@ final class EditorViewModel {
         guard target != playhead else { return }
         playhead = target
         requestSeek(target.cmTime)
+    }
+
+    /// A tap on the timeline at `time`, on `target` or on an empty part.
+    func tapTimeline(_ target: EditorSelection?, at time: MediaTime) {
+        let outcome = TimelineTap.outcome(isPlaying: isPlaying, selection: selection, target: target)
+        if outcome.stopsAtTap {
+            pause()
+            scrub(to: time)
+        }
+        selection = outcome.selection
     }
 
     private func playerTick(_ time: CMTime) {

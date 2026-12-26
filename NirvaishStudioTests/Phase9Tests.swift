@@ -1,6 +1,42 @@
 import XCTest
 @testable import NirvaishStudio
 
+/// What a tap on the timeline does, playing and still.
+final class TimelineTapTests: XCTestCase {
+    private let first = EditorSelection.clip(UUID())
+    private let second = EditorSelection.clip(UUID())
+
+    func testATapWhilePlayingStopsThereAndSelectsTheItem() {
+        let outcome = TimelineTap.outcome(isPlaying: true, selection: nil, target: first)
+        XCTAssertEqual(outcome, TimelineTap.Outcome(selection: first, stopsAtTap: true))
+    }
+
+    func testATapWhilePlayingKeepsHoldOfTheItemAlreadySelected() {
+        // With the video still this tap would let go of it.
+        let outcome = TimelineTap.outcome(isPlaying: true, selection: first, target: first)
+        XCTAssertEqual(outcome, TimelineTap.Outcome(selection: first, stopsAtTap: true))
+    }
+
+    func testATapOnAnEmptyPartWhilePlayingStopsThereWithNothingSelected() {
+        let outcome = TimelineTap.outcome(isPlaying: true, selection: first, target: nil)
+        XCTAssertEqual(outcome, TimelineTap.Outcome(selection: nil, stopsAtTap: true))
+    }
+
+    func testATapWithTheVideoStillSelectsWithoutMovingThePlayhead() {
+        let outcome = TimelineTap.outcome(isPlaying: false, selection: nil, target: first)
+        XCTAssertEqual(outcome, TimelineTap.Outcome(selection: first, stopsAtTap: false))
+        let other = TimelineTap.outcome(isPlaying: false, selection: first, target: second)
+        XCTAssertEqual(other, TimelineTap.Outcome(selection: second, stopsAtTap: false))
+    }
+
+    func testASecondTapWithTheVideoStillLetsGo() {
+        let outcome = TimelineTap.outcome(isPlaying: false, selection: first, target: first)
+        XCTAssertEqual(outcome, TimelineTap.Outcome(selection: nil, stopsAtTap: false))
+        let empty = TimelineTap.outcome(isPlaying: false, selection: first, target: nil)
+        XCTAssertEqual(empty, TimelineTap.Outcome(selection: nil, stopsAtTap: false))
+    }
+}
+
 /// The glass look must not cost readability.
 final class GlassLookTests: XCTestCase {
     func testWhiteTextIsReadableOnBothEndsOfTheButtonGradient() {

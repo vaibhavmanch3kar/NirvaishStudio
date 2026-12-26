@@ -537,6 +537,36 @@ final class EditorFlowTests: StudioUITestCase {
         wait("the button should turn back into Play") { button.label == "Play" }
     }
 
+    func testTappingAClipWhileItPlaysStopsThere() {
+        launch()
+        openDemo()
+        let button = element("editor.playPause")
+        let clip = all("editor.clip").firstMatch
+        // At the start the first clip begins under the playhead, so a point
+        // a little to its right stays on a clip for as long as the video
+        // plays. Worked out now, so the tap itself is quick.
+        let frame = clip.frame
+        XCTAssertTrue(screenBounds.contains(CGPoint(x: frame.minX + 20, y: frame.midY)), "the playhead should be on the screen")
+        let ahead = app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.minX + 20, dy: frame.midY))
+        XCTAssertFalse(clip.isSelected, "nothing should be selected yet")
+
+        button.tap()
+        wait("the button should turn into Pause") { button.label == "Pause" }
+        ahead.tap()
+        wait("a tap on a clip should stop the video") { button.label == "Play" }
+        require("editor.clip.mute")
+        // It stopped because of the tap, not because the video ran out.
+        let parts = timecode().replacingOccurrences(of: "Position ", with: "").components(separatedBy: " of ")
+        XCTAssertEqual(parts.count, 2)
+        XCTAssertNotEqual(parts.first, parts.last, "the video played to its end before the tap")
+        let stopped = timecode()
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertEqual(timecode(), stopped, "the playhead should stay where it was stopped")
+        XCTAssertEqual(button.label, "Play")
+        snap("68-stopped-by-a-tap")
+    }
+
     func testAddATitleAndAnimateIt() {
         launch()
         openDemo()

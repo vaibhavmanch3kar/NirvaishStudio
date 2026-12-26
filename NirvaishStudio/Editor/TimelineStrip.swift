@@ -3,7 +3,8 @@ import UIKit
 
 /// The scrolling timeline. The playhead stays fixed in the middle and the
 /// content slides underneath it: dragging scrubs, pinching zooms, tapping an
-/// item selects it. Titles and photos sit in rows above the video; added
+/// item selects it. A tap while the video plays stops it at the tapped
+/// moment. Titles and photos sit in rows above the video; added
 /// audio sits in rows below it.
 struct TimelineStrip: View {
     let model: EditorViewModel
@@ -104,7 +105,9 @@ struct TimelineStrip: View {
                                     pixelsPerSecond: pps,
                                     isSelected: model.selection == .overlay(overlay.id),
                                     identifier: "editor.overlayItem",
-                                    onTap: { toggle(.overlay(overlay.id)) },
+                                    onTap: { x in
+                                        tap(.overlay(overlay.id), atSeconds: overlay.start.seconds + Double(x / pps))
+                                    },
                                     onBegan: { model.beginInteractiveEdit() },
                                     onMove: { model.updateMove(.overlay(overlay.id), deltaSeconds: $0) },
                                     onTrim: { model.updateItemTrim(.overlay(overlay.id), edge: $0, deltaSeconds: $1) },
@@ -128,7 +131,10 @@ struct TimelineStrip: View {
                                 height: clipHeight,
                                 pixelsPerSecond: pps,
                                 isSelected: model.selection == .clip(clip.id),
-                                onTap: { toggle(.clip(clip.id)) },
+                                onTap: { x in
+                                    let start = model.project.timeline.startTime(ofClipAt: index).seconds
+                                    tap(.clip(clip.id), atSeconds: start + Double(x / pps))
+                                },
                                 onTrimBegan: { model.beginInteractiveEdit() },
                                 onTrimChanged: { edge, deltaSeconds in
                                     model.updateTrim(clipID: clip.id, edge: edge, deltaSeconds: deltaSeconds)
@@ -160,7 +166,9 @@ struct TimelineStrip: View {
                                     pixelsPerSecond: pps,
                                     isSelected: model.selection == .audio(audio.id),
                                     identifier: "editor.audioItem",
-                                    onTap: { toggle(.audio(audio.id)) },
+                                    onTap: { x in
+                                        tap(.audio(audio.id), atSeconds: audio.start.seconds + Double(x / pps))
+                                    },
                                     onBegan: { model.beginInteractiveEdit() },
                                     onMove: { model.updateMove(.audio(audio.id), deltaSeconds: $0) },
                                     onTrim: { model.updateItemTrim(.audio(audio.id), edge: $0, deltaSeconds: $1) },
@@ -174,8 +182,8 @@ struct TimelineStrip: View {
                 }
                 .frame(height: geometry.size.height)
                 .contentShape(Rectangle())
-                .onTapGesture {
-                    model.selection = nil
+                .onTapGesture(coordinateSpace: .local) { point in
+                    tap(nil, atSeconds: Double((point.x - sidePadding) / pps))
                 }
             }
             .scrollPosition($position)
@@ -270,8 +278,10 @@ struct TimelineStrip: View {
         )
     }
 
-    private func toggle(_ target: EditorSelection) {
-        model.selection = (model.selection == target) ? nil : target
+    /// A tap on an item, or on an empty part of the timeline, at a time
+    /// measured from the start of the video.
+    private func tap(_ target: EditorSelection?, atSeconds seconds: Double) {
+        model.tapTimeline(target, at: MediaTime(seconds: seconds))
     }
 
     /// One row of freely placed items, as wide as the whole timeline.
@@ -315,7 +325,8 @@ private struct LaneItemCell: View {
     let pixelsPerSecond: CGFloat
     let isSelected: Bool
     let identifier: String
-    let onTap: () -> Void
+    /// Tapped this far from the item's left edge.
+    let onTap: (CGFloat) -> Void
     let onBegan: () -> Void
     let onMove: (Double) -> Void
     let onTrim: (TrimEdge, Double) -> Void
@@ -357,7 +368,7 @@ private struct LaneItemCell: View {
                 .strokeBorder(isSelected ? Theme.ink : Color.black.opacity(0.4), lineWidth: isSelected ? 2 : 1)
         }
         .contentShape(Rectangle())
-        .onTapGesture(perform: onTap)
+        .onTapGesture(coordinateSpace: .local) { onTap($0.x) }
         .highPriorityGesture(
             DragGesture(minimumDistance: 4, coordinateSpace: .global)
                 .onChanged { value in
@@ -427,7 +438,8 @@ private struct ClipCell: View {
     let height: CGFloat
     let pixelsPerSecond: CGFloat
     let isSelected: Bool
-    let onTap: () -> Void
+    /// Tapped this far from the clip's left edge.
+    let onTap: (CGFloat) -> Void
     let onTrimBegan: () -> Void
     let onTrimChanged: (TrimEdge, Double) -> Void
     let onTrimEnded: () -> Void
@@ -500,7 +512,7 @@ private struct ClipCell: View {
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture(perform: onTap)
+        .onTapGesture(coordinateSpace: .local) { onTap($0.x) }
     }
 
     private var spokenName: String {

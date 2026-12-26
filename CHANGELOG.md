@@ -4,6 +4,11 @@
 
 Written in five phases on 21 December 2026. Nothing has been published.
 
+### A tap on the timeline stops the video there (26 December 2026)
+Not in build 9, which is the build with App Review.
+- While the video plays, tapping a clip, title, photo or sound on the timeline now stops the video at the tapped moment and selects that item. Tapping an empty part stops it there with nothing selected. Before, the tap only selected the item and the video kept playing.
+- With the video still, a tap works as before: it selects the item, and a second tap lets go of it.
+
 ### Build 9 (24 December 2026)
 Uploaded to TestFlight by run 51641573190 from commit 5418d2d.
 - The privacy policy inside the app now matches the published one: it names the publisher, says the camera, location, contacts and tracking are never asked for, and says what happens to a message sent through the support page.
