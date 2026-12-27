@@ -83,6 +83,8 @@ Later on 25 December 2026 the owner asked for the version to be taken out of rev
 
 Apple answered at 10:56 AM on 25 December 2026 with "Guideline 2.1 - Information Needed - New App Submission" (submission 2d0dbcca-b891-45e1-a779-75cc9816fb04): a screen recording from a physical iPhone and six written answers (purpose and audience, setup, external services, regional differences, regulated material, In-App Purchase). It names no fault in the app. The owner replied at 8:27 PM with the written answers and the recording `NirvaishStudio-rec.mp4`. The same answers were then saved in the App Review notes field (2,018 characters, read back after a reload), as Apple asked. Saving that edit changed the item from "Rejected" to "Ready for Review" and switched on "Resubmit to App Review"; **the owner has to click Resubmit for the review to continue.**
 
+Apple approved the version on 27 December 2026: the owner shared Apple's email saying "Review of your submission has been completed. It is now eligible for distribution" for App Version 1.0 for iOS (submission 2d0dbcca-b891-45e1-a779-75cc9816fb04). The approved build is build 9, so it does not include tap to stop (build 10). Manual release was chosen at submission, so the app should stay off the App Store until the owner releases it; the status page in App Store Connect was not read after the approval (the browser was signed out), so this is recorded from the email only.
+
 ## Needed before the listing can be submitted
 
 | Item | Standing |
