@@ -5,7 +5,7 @@
 Written in five phases on 21 December 2026. Nothing has been published.
 
 ### A tap on the timeline stops the video there (26 December 2026)
-Build 10, uploaded to TestFlight by run 51958307355 from commit 057d730. Not in build 9, which is the build with App Review.
+Build 10, uploaded to TestFlight by run 51958307355 from commit 057d730. Not in build 9, which is the build with App Review. The owner installed build 10 on their iPhone on 27 December 2026 and reported that tap to stop works (no measurements taken).
 - While the video plays, tapping a clip, title, photo or sound on the timeline now stops the video at the tapped moment and selects that item. Tapping an empty part stops it there with nothing selected. Before, the tap only selected the item and the video kept playing.
 - With the video still, a tap works as before: it selects the item, and a second tap lets go of it.
 
