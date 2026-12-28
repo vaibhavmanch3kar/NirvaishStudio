@@ -2,7 +2,7 @@
 
 ## 1.0.1 (not released)
 
-The first update after the App Store release. Version number raised from 1.0.0 to 1.0.1 on 28 December 2026; no other code change. Compared with the released build 9 it adds one thing: a tap on the timeline stops the video there (described under 1.0.0 below, first shipped to TestFlight as build 10).
+The first update after the App Store release. Version number raised from 1.0.0 to 1.0.1 on 28 December 2026; no other code change. Compared with the released build 9 it adds one thing: a tap on the timeline stops the video there (described under 1.0.0 below, first shipped to TestFlight as build 10). Uploaded to TestFlight as build 11 by run 52286349267 on 28 December 2026; not yet submitted for review.
 
 ## 1.0.0 (build 9 released on the App Store, 28 December 2026)
 
