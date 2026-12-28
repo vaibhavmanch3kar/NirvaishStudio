@@ -1,8 +1,8 @@
 # Changelog
 
-## 1.0.0 (not released)
+## 1.0.0 (build 9 released on the App Store, 28 December 2026)
 
-Written in five phases on 21 December 2026. Nothing has been published.
+Written in five phases on 21 December 2026. Build 9 was approved by Apple on 27 December 2026 and released by the owner on 28 December 2026. Build 10 (tap to stop) is on TestFlight only.
 
 ### A tap on the timeline stops the video there (26 December 2026)
 Build 10, uploaded to TestFlight by run 51958307355 from commit 057d730. Not in build 9, which is the build with App Review. The owner installed build 10 on their iPhone on 27 December 2026 and reported that tap to stop works (no measurements taken).
