@@ -106,6 +106,6 @@ Apple approved the version on 27 December 2026: the owner shared Apple's email s
 
 ## Version 1.0.1
 
-Created in App Store Connect on 29 December 2026 with build 11 attached; status "Prepare for Submission", manual release. Not submitted for review. "What's New in This Version" as saved:
+Created in App Store Connect on 29 December 2026 with build 11 attached; manual release. Submitted for review by the owner on 29 December 2026; status read afterwards: "1.0.1 Waiting for Review". "What's New in This Version" as saved:
 
 > Tap the timeline while your video is playing and it now stops right there, with the clip, title, photo or sound you tapped selected and ready to edit. Before, the video kept playing.
