@@ -103,3 +103,9 @@ Apple approved the version on 27 December 2026: the owner shared Apple's email s
 
 - Whether to mention 4K: it has not been tried on a real iPhone, so leave it out of the description until it has.
 - Screenshots and an optional preview video: to be made with real footage.
+
+## Version 1.0.1
+
+Created in App Store Connect on 29 December 2026 with build 11 attached; status "Prepare for Submission", manual release. Not submitted for review. "What's New in This Version" as saved:
+
+> Tap the timeline while your video is playing and it now stops right there, with the clip, title, photo or sound you tapped selected and ready to edit. Before, the video kept playing.
